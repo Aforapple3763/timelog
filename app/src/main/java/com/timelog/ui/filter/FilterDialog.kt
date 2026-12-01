@@ -4,28 +4,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -34,11 +39,12 @@ import com.timelog.domain.Formatters
 import com.timelog.domain.LogFilter
 import com.timelog.domain.Tag
 import com.timelog.domain.TypeFilter
+import com.timelog.ui.components.ExpressiveChoiceRow
 import com.timelog.ui.components.TagChip
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** "History, timeline, tags or filter": type, tags and date range. */
+/** Material 3 Expressive ModalBottomSheet for filtering by type, tags, and date range. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilterDialog(
@@ -51,29 +57,33 @@ fun FilterDialog(
     var tagIds by remember { mutableStateOf(filter.tagIds) }
     var range by remember { mutableStateOf(filter.range) }
     var pickCustom by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         modifier = Modifier.testTag("filter_dialog"),
-        title = { Text("Filter") },
-        text = {
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Text(
+                "Filter logs",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Label("Type")
-                val types = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Moments", TypeFilter.THINGS to "Things")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    types.forEachIndexed { i, (value, label) ->
-                        SegmentedButton(
-                            selected = type == value,
-                            onClick = { type = value },
-                            shape = SegmentedButtonDefaults.itemShape(i, types.size),
-                        ) { Text(label) }
-                    }
-                }
+                ExpressiveChoiceRow(
+                    options = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Moments", TypeFilter.THINGS to "Things"),
+                    selected = type,
+                    onSelect = { type = it },
+                )
 
-                Spacer8()
                 Label("Tags")
                 if (tags.isEmpty()) {
                     Text(
@@ -91,8 +101,7 @@ fun FilterDialog(
                     }
                 }
 
-                Spacer8()
-                Label("Date")
+                Label("Date range")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         DateRangeFilter.AnyTime to "Any time",
@@ -112,18 +121,23 @@ fun FilterDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onApply(LogFilter(type = type, tagIds = tagIds, range = range)) }) { Text("Apply") }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                type = TypeFilter.ALL
-                tagIds = emptySet()
-                range = DateRangeFilter.AnyTime
-            }) { Text("Reset") }
-        },
-    )
+            HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = {
+                    type = TypeFilter.ALL
+                    tagIds = emptySet()
+                    range = DateRangeFilter.AnyTime
+                }) { Text("Reset") }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { onApply(LogFilter(type = type, tagIds = tagIds, range = range)) }) { Text("Apply") }
+            }
+        }
+    }
 
     if (pickCustom) {
         val initial = range as? DateRangeFilter.Custom
@@ -157,6 +171,3 @@ private fun Long.toUtcDate() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC)
 private fun Label(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 }
-
-@Composable
-private fun Spacer8() = androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,20 +34,19 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,21 +62,22 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.timelog.R
 import com.timelog.data.AppSettings
 import com.timelog.data.ThemeMode
 import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
 import com.timelog.ui.components.ColorDot
+import com.timelog.ui.components.ExpressiveChoiceRow
 import com.timelog.ui.components.IdenticonAvatar
+import com.timelog.ui.theme.MonoTimeStyle
 import com.timelog.ui.theme.TagPalette
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 
-/** "Setting includes tags / others": avatar, tags, saved places (geofences), appearance and export. */
+/** Material 3 Expressive ModalBottomSheet for Settings: avatar, tags, places, theme & CSV export. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
     settings: AppSettings,
@@ -105,6 +105,7 @@ fun SettingsDialog(
     var editingPlace by remember { mutableStateOf<SavedPlace?>(null) }
     var locGranted by remember(hasLocationPermission) { mutableStateOf(hasLocationPermission) }
     var bgGranted by remember(hasBackgroundLocation) { mutableStateOf(hasBackgroundLocation) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let(onExport)
@@ -118,73 +119,82 @@ fun SettingsDialog(
         onPermissionsUpdated()
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(0.92f).heightIn(max = 700.dp).testTag("settings_dialog"),
-        ) {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
-                }
-                Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-                ) {
-                    // Account
-                    Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IdenticonAvatar(settings.avatarSeed, size = 64.dp)
-                        Spacer(Modifier.width(16.dp))
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("settings_dialog"),
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
+            }
+
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Account card
+                SettingsCard {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IdenticonAvatar(settings.avatarSeed, size = 58.dp)
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Your avatar", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Generated automatically. Your logs stay on this device.",
+                                "Generated automatically. All logs stay on this device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         IconButton(onClick = onRegenerateAvatar) { Icon(Icons.Outlined.Refresh, "New avatar") }
                     }
+                }
 
-                    SectionDivider("Tags")
+                // Tags card
+                SettingsCard(title = "Tags") {
                     tags.forEach { tag ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { editingTag = tag }.padding(horizontal = 24.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clickable { editingTag = tag }.padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ColorDot(Color(tag.color), size = 14)
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(14.dp))
                             Text(tag.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                             Icon(Icons.Outlined.Edit, "Edit ${tag.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     TextButton(
                         onClick = { editingTag = Tag(0, "", TagPalette[tags.size % TagPalette.size].toArgb()) },
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Icon(Icons.Outlined.Add, null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Add tag")
                     }
+                }
 
-                    SectionDivider("Places & Geofences")
+                // Places & Geofences card
+                SettingsCard(title = "Places & Geofences") {
                     if (places.isEmpty()) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Image(
                                 painter = painterResource(R.drawable.ill_geofence_place),
                                 contentDescription = null,
-                                modifier = Modifier.width(72.dp).height(52.dp),
+                                modifier = Modifier.width(68.dp).height(48.dp),
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                "Get a quiet 1-tap prompt like \"Reached home\" when arriving at saved places. 100% on-device.",
+                                "Get a quiet 1-tap prompt like \"Reached home\" when arriving at saved places.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -196,7 +206,7 @@ fun SettingsDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable { editingPlace = place }
-                                    .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
@@ -210,7 +220,7 @@ fun SettingsDialog(
                                     Text(place.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         "${place.enterTitle} · ${place.radiusMeters.toInt()}m",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MonoTimeStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -225,7 +235,7 @@ fun SettingsDialog(
                     }
 
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextButton(
@@ -241,7 +251,7 @@ fun SettingsDialog(
                             },
                         ) {
                             Icon(Icons.Outlined.Add, null)
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text("Add place")
                         }
                         Spacer(Modifier.weight(1f))
@@ -264,43 +274,44 @@ fun SettingsDialog(
                             }
                         }
                     }
+                }
 
-                    SectionDivider("Appearance")
-                    val modes = listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        modes.forEachIndexed { i, (mode, label) ->
-                            SegmentedButton(
-                                selected = settings.themeMode == mode,
-                                onClick = { onThemeMode(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                            ) { Text(label) }
-                        }
-                    }
+                // Appearance card
+                SettingsCard(title = "Appearance") {
+                    ExpressiveChoiceRow(
+                        options = listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark"),
+                        selected = settings.themeMode,
+                        onSelect = onThemeMode,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                     Row(
-                        Modifier.fillMaxWidth().clickable { onUse24h(!settings.use24h) }.padding(horizontal = 24.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().clickable { onUse24h(!settings.use24h) }.padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("24-hour time", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(checked = settings.use24h, onCheckedChange = onUse24h)
                     }
+                }
 
-                    SectionDivider("Data")
+                // Data card
+                SettingsCard(title = "Data") {
                     OutlinedButton(
                         onClick = { exportLauncher.launch("timelog-${LocalDate.now()}.csv") },
                         enabled = logCount > 0,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Icon(Icons.Outlined.FileDownload, null)
                         Spacer(Modifier.width(8.dp))
                         Text(if (logCount == 1) "Export 1 log as CSV" else "Export $logCount logs as CSV")
                     }
-                    Text(
-                        "TimeLog 1.1.0 · Google Sans Code",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    )
                 }
+
+                Text(
+                    "TimeLog 1.2.0 · Material 3 Expressive",
+                    style = MonoTimeStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
         }
     }
@@ -330,14 +341,24 @@ fun SettingsDialog(
 }
 
 @Composable
-private fun SectionDivider(title: String) {
-    HorizontalDivider(Modifier.padding(top = 8.dp))
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp),
-    )
+private fun SettingsCard(title: String? = null, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(bottom = 6.dp)) {
+            if (title != null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+                )
+            }
+            content()
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -472,6 +493,7 @@ private fun PlaceEditDialog(
                         onValueChange = { latText = it },
                         label = { Text("Latitude") },
                         singleLine = true,
+                        textStyle = MonoTimeStyle,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                     )
@@ -480,6 +502,7 @@ private fun PlaceEditDialog(
                         onValueChange = { lngText = it },
                         label = { Text("Longitude") },
                         singleLine = true,
+                        textStyle = MonoTimeStyle,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                     )

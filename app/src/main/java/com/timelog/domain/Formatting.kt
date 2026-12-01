@@ -63,4 +63,15 @@ object Formatters {
         val s = d.seconds.coerceAtLeast(0)
         return "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60)
     }
+
+    /** Human relative time for Thing recency: "just now", "12m ago", "3h ago", "4d ago". */
+    fun timeAgo(instant: Instant, now: Instant = Instant.now()): String {
+        val mins = Duration.between(instant, now).toMinutes().coerceAtLeast(0)
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "${mins}m ago"
+            mins < 60 * 24 -> "${mins / 60}h ago"
+            else -> "${mins / (60 * 24)}d ago"
+        }
+    }
 }

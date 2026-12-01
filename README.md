@@ -1,6 +1,6 @@
 # TimeLog
 
-A minimalist native Android app (Kotlin, Jetpack Compose, **Google Sans Code** monospace, 100% SVG/VectorDrawables) for logging time offline:
+A minimalist native Android app built on **Material 3 Expressive (`material3 1.5.0-alpha18`)**, Kotlin, Jetpack Compose, **Google Sans Flex** + **Google Sans Code**, and 100% SVG/VectorDrawables for logging time offline:
 
 - **Moments**: spans from **point A** (start) to **point B** (end). Start one now and tap **Stop** later, or fill in both times afterwards.
 - **Things**: **single independent points** in time (like *"Reached home"* or *"Started the journey"*), never linked to another entry.
@@ -10,10 +10,10 @@ A minimalist native Android app (Kotlin, Jetpack Compose, **Google Sans Code** m
 | Area | What it does |
 |---|---|
 | Unified top bar | 48 dp search pill, circular filter button (with active badge), and auto-generated identicon avatar opening Settings |
-| Today at a glance | Hero summary card with live Moment time, count, streak, and 7-day mini sparkbars; taps into Insights |
-| Insights & Heatmap | 12-week interactive GitHub-style activity heatmap (tap any day to inspect or filter), 7D/30D/All stats, tag breakdown bars, 24h daily rhythm chart, and top recurring Things |
-| History list | All logs newest-first grouped by day with per-day totals; tap to edit, swipe left to delete with Undo |
-| Log popup (`+`) | **Moments \| Things** tabs, recent-title chips, date/time pickers, description, and inline tag creation |
+| Summary strip | Compact 1-line summary (`Today · 5m · 4 logs   Summary ›`) opening the practical Summary sheet |
+| Practical Summary | Answers real questions: *Where your time went* (+ period comparison & tag bars), *How long activities take* (avg/min/max per Moment), *When you last did it* (recency & usual time per Thing), and a compact 4-week calendar |
+| History list | Material 3 Expressive segmented day groups (`24dp` outer / `6dp` inner corners), distinct `MaterialShapes` (`Cookie9Sided` stopwatch for Moments, `Clover4Leaf` milestone bookmark for Things), wavy live indicator on running Moments; tap to edit, swipe left to delete with Undo |
+| Log menu (`+`) | Material 3 Expressive `FloatingActionButtonMenu` (`+` → `×`) expanding to **Log Moment** and **Log Thing**, opening a `ModalBottomSheet` with Connected `ToggleButton`s |
 | Home Screen Widget | Resizable Material You widget with today's summary, 1-tap Stop for running Moments, `+ Moment`, `+ Thing`, and 1-tap Quick Thing logging |
 | Quick Settings Tile | Toggle a running Moment straight from Android's Quick Settings shade |
 | Places & Geofences | On-device geofences for saved places with quiet 1-tap *"Log now"* arrival/departure notifications |
@@ -23,7 +23,7 @@ All data stays strictly on the device: Room/SQLite (v2 with `MIGRATION_1_2`) for
 
 ## Tech
 
-Kotlin 2.0, Jetpack Compose, Material 3 (dynamic colour on Android 12+), bundled **Google Sans Code** variable font (OFL), MVVM, Hilt, Room, DataStore, Google Play Services Location (Geofencing), coroutines & Flow. Min SDK 26, target SDK 35.
+Kotlin 2.2, Jetpack Compose (`compose-bom 2025.10.01`), **Material 3 Expressive (`1.5.0-alpha18`)** with `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `MaterialShapes`, `FloatingActionButtonMenu`, `ButtonGroup`/`ToggleButton`, `LinearWavyProgressIndicator`, and `ModalBottomSheet`, bundled **Google Sans Flex** + **Google Sans Code** variable fonts (OFL), MVVM, Hilt, Room 2.8, DataStore, Play Services Location, coroutines & Flow. Min SDK 26, target SDK 35.
 
 ```
 app/src/main/java/com/timelog/

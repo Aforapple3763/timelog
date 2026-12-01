@@ -11,9 +11,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 enum class InsightsRange(val label: String, val days: Int?) {
-    WEEK("7D", 7),
-    MONTH("30D", 30),
-    ALL("All", null),
+    WEEK("7 days", 7),
+    MONTH("30 days", 30),
+    ALL("All time", null),
 }
 
 data class HeatmapCell(
@@ -34,40 +34,52 @@ data class TagStat(
     val share: Float, // 0f..1f
 )
 
+/** Answers "How long does X actually take me?" for repeated Moments. */
+data class MomentAverageStat(
+    val title: String,
+    val count: Int,
+    val avgMinutes: Long,
+    val minMinutes: Long,
+    val maxMinutes: Long,
+    val totalMinutes: Long,
+)
+
+/** Answers "When did I last do X, and what's my usual time?" for independent Things. */
 data class RecurringThingStat(
     val title: String,
     val count: Int,
     val typicalMinuteOfDay: Int, // 0..1439
+    val lastLogged: Instant,
 )
 
-/** Compact summary shown in the hero card at the top of the main screen. */
+/** Compact summary shown in the slim strip above the History list. */
 data class TodayGlance(
     val momentMinutes: Long,
     val momentCount: Int,
     val thingCount: Int,
     val hasRunningMoment: Boolean,
     val currentStreak: Int,
-    val last7Scores: List<Float>, // normalized 0f..1f, oldest -> today
+    val last7Scores: List<Float>,
     val last7Labels: List<String>,
 )
 
 data class InsightsSnapshot(
     val range: InsightsRange,
     val totalMomentMinutes: Long,
+    val previousPeriodMomentMinutes: Long?, // null for ALL range
     val momentCount: Int,
     val thingCount: Int,
     val currentStreak: Int,
     val bestStreak: Int,
     val activeDays: Int,
-    val peakHour: Int?,
-    val heatmapWeeks: List<List<HeatmapCell>>, // 12 columns × 7 rows (Mon..Sun)
+    val heatmapWeeks: List<List<HeatmapCell>>, // 4 recent weeks × 7 days (Mon..Sun)
     val tagStats: List<TagStat>,
-    val hourlyCounts: List<Int>, // size 24
+    val momentAverages: List<MomentAverageStat>,
     val recurringThings: List<RecurringThingStat>,
 )
 
 object InsightsCalculator {
-    private const val HEATMAP_WEEKS = 12
+    private const val CONSISTENCY_WEEKS = 4
 
     fun todayGlance(
         logs: List<LogItem>,
@@ -113,20 +125,23 @@ object InsightsCalculator {
         val allByDay = logs.groupBy { it.start.atZone(zone).toLocalDate() }
         val (currentStreak, bestStreak) = computeStreaks(allByDay.keys, today)
 
-        // Range-filtered logs for stats, tag breakdown, hourly rhythm, and recurring things.
         val minDate = range.days?.let { today.minusDays((it - 1).toLong()) }
         val scoped = if (minDate == null) logs else logs.filter { !it.start.atZone(zone).toLocalDate().isBefore(minDate) }
+
+        val prevMinutes = range.days?.let { days ->
+            val prevEnd = today.minusDays(days.toLong())
+            val prevStart = prevEnd.minusDays((days - 1).toLong())
+            logs.filter {
+                val d = it.start.atZone(zone).toLocalDate()
+                it.isMoment && !d.isBefore(prevStart) && !d.isAfter(prevEnd)
+            }.sumOf { it.duration(now)?.toMinutes() ?: 0L }
+        }
 
         val moments = scoped.filter { it.isMoment }
         val things = scoped.filter { !it.isMoment }
         val totalMomentMinutes = moments.sumOf { it.duration(now)?.toMinutes() ?: 0L }
 
-        val hourly = IntArray(24)
-        scoped.forEach { item -> hourly[item.start.atZone(zone).hour]++ }
-        val maxHourCount = hourly.maxOrNull() ?: 0
-        val peakHour = if (maxHourCount > 0) hourly.indexOfFirst { it == maxHourCount } else null
-
-        // Tag stats: weight by duration if Moments exist, otherwise by log count.
+        // Practical Answer 1: Where your time went (by tag)
         val tagBuckets = LinkedHashMap<Tag?, Pair<Long, Int>>()
         scoped.forEach { item ->
             val mins = if (item.isMoment) item.duration(now)?.toMinutes() ?: 0L else 0L
@@ -145,24 +160,49 @@ object InsightsCalculator {
             }
             .sortedWith(compareByDescending<TagStat> { if (useMinutes) it.minutes else it.count.toLong() }.thenByDescending { it.count })
 
-        // Top recurring Things with their average time of day.
-        val recurringThings = things
+        // Practical Answer 2: How long activities actually take (avg / min / max per Moment title)
+        val momentAverages = moments
             .groupBy { it.title.trim().lowercase() }
             .values
             .map { group ->
                 val displayTitle = group.maxBy { it.createdAt }.title
+                val durations = group.map { it.duration(now)?.toMinutes() ?: 0L }
+                val total = durations.sum()
+                MomentAverageStat(
+                    title = displayTitle,
+                    count = group.size,
+                    avgMinutes = (total.toDouble() / group.size).roundToInt().toLong(),
+                    minMinutes = durations.min(),
+                    maxMinutes = durations.max(),
+                    totalMinutes = total,
+                )
+            }
+            .sortedWith(compareByDescending<MomentAverageStat> { it.totalMinutes }.thenByDescending { it.count })
+            .take(5)
+
+        // Practical Answer 3: When you last did each Thing & typical time of day
+        val recurringThings = things
+            .groupBy { it.title.trim().lowercase() }
+            .values
+            .map { group ->
+                val latest = group.maxBy { it.start }
                 val avgMin = group.map {
                     val t = it.start.atZone(zone).toLocalTime()
                     t.hour * 60 + t.minute
                 }.average().roundToInt().coerceIn(0, 1439)
-                RecurringThingStat(title = displayTitle, count = group.size, typicalMinuteOfDay = avgMin)
+                RecurringThingStat(
+                    title = latest.title,
+                    count = group.size,
+                    typicalMinuteOfDay = avgMin,
+                    lastLogged = latest.start,
+                )
             }
-            .sortedWith(compareByDescending<RecurringThingStat> { it.count }.thenBy { it.title.lowercase() })
-            .take(5)
+            .sortedWith(compareByDescending<RecurringThingStat> { it.lastLogged })
+            .take(6)
 
-        // 12-week calendar heatmap (Monday..Sunday columns ending on current week's Sunday).
+        // Compact 4-week consistency grid (Mon..Sun rows, 4 recent weeks)
         val endOfWeek = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
-        val startOfGrid = endOfWeek.minusWeeks((HEATMAP_WEEKS - 1).toLong()).with(DayOfWeek.MONDAY)
+        val startOfGrid = endOfWeek.minusWeeks((CONSISTENCY_WEEKS - 1).toLong()).with(DayOfWeek.MONDAY)
         val gridScores = mutableMapOf<LocalDate, Long>()
         var cursor = startOfGrid
         while (!cursor.isAfter(endOfWeek)) {
@@ -172,7 +212,7 @@ object InsightsCalculator {
             cursor = cursor.plusDays(1)
         }
         val maxGridScore = gridScores.values.maxOrNull() ?: 0L
-        val weeks = (0 until HEATMAP_WEEKS).map { w ->
+        val weeks = (0 until CONSISTENCY_WEEKS).map { w ->
             val weekStart = startOfGrid.plusWeeks(w.toLong())
             (0 until 7).map { d ->
                 val date = weekStart.plusDays(d.toLong())
@@ -202,20 +242,19 @@ object InsightsCalculator {
         return InsightsSnapshot(
             range = range,
             totalMomentMinutes = totalMomentMinutes,
+            previousPeriodMomentMinutes = prevMinutes,
             momentCount = moments.size,
             thingCount = things.size,
             currentStreak = currentStreak,
             bestStreak = bestStreak,
             activeDays = activeDays,
-            peakHour = peakHour,
             heatmapWeeks = weeks,
             tagStats = tagStats,
-            hourlyCounts = hourly.toList(),
+            momentAverages = momentAverages,
             recurringThings = recurringThings,
         )
     }
 
-    /** Combines Moment minutes and Thing counts (1 Thing ≈ 15 activity pts) for heatmap shading. */
     private fun activityScore(items: List<LogItem>, now: Instant): Long {
         if (items.isEmpty()) return 0L
         val mins = items.filter { it.isMoment }.sumOf { (it.duration(now)?.toMinutes() ?: 0L).coerceAtLeast(1L) }
@@ -226,7 +265,6 @@ object InsightsCalculator {
     private fun computeStreaks(activeDates: Set<LocalDate>, today: LocalDate): Pair<Int, Int> {
         if (activeDates.isEmpty()) return 0 to 0
 
-        // Current streak counts back from today, or from yesterday if nothing is logged yet today.
         var current = 0
         var d = if (today in activeDates) today else today.minusDays(1)
         while (d in activeDates) {

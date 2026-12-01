@@ -9,20 +9,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,15 +47,25 @@ import com.timelog.R
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogItem
 import com.timelog.ui.components.ColorDot
+import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.delay
 import java.time.Instant
 
-/** One rounded card in the main list: a Thing (single point) or a Moment (A → B). */
-@OptIn(ExperimentalLayoutApi::class)
+/** Position inside a Material 3 Expressive segmented day group (24dp outer corners, 6dp inner corners). */
+fun groupedCardShape(index: Int, count: Int): Shape = when {
+    count <= 1 -> RoundedCornerShape(24.dp)
+    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+    index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+    else -> RoundedCornerShape(6.dp)
+}
+
+/** One Material 3 Expressive card in a day's segmented list: Thing (milestone) or Moment (elapsed time). */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LogCard(
     item: LogItem,
     use24h: Boolean,
+    shape: Shape,
     onClick: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -59,96 +74,109 @@ fun LogCard(
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (running) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TypeBadge(item)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TimeLine(item, use24h)
-                item.description?.let {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TypeBadge(item)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
                     )
-                }
-                if (item.tags.isNotEmpty()) {
-                    FlowRow(
-                        Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        item.tags.forEach { tag ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ColorDot(Color(tag.color), size = 8)
-                                Spacer(Modifier.width(4.dp))
-                                Text(tag.name, style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.height(2.dp))
+                    TimeLine(item, use24h)
+                    item.description?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                    if (item.tags.isNotEmpty()) {
+                        FlowRow(
+                            Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            item.tags.forEach { tag ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ColorDot(Color(tag.color), size = 8)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(tag.name, style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
                 }
+                if (running) {
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = onStop, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Icon(Icons.Outlined.Stop, contentDescription = null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Stop")
+                    }
+                }
             }
             if (running) {
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = onStop, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                    Icon(Icons.Outlined.Stop, contentDescription = null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Stop")
-                }
+                LinearWavyProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                )
             }
         }
     }
 }
 
+/** Distinct Material 3 Expressive MaterialShapes container + bespoke SVG icon per log type. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TypeBadge(item: LogItem) {
-    val (resId, label) = if (item.isMoment) R.drawable.ic_moment_span to "Moment" else R.drawable.ic_thing_point to "Thing"
+    val isMoment = item.isMoment
+    val badgeShape = if (isMoment) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Clover4Leaf.toShape()
+    val resId = if (isMoment) R.drawable.ic_moment_span else R.drawable.ic_thing_point
+    val label = if (isMoment) "Moment" else "Thing"
     Surface(
-        shape = CircleShape,
-        color = if (item.isMoment) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.size(44.dp).semantics { contentDescription = label },
+        shape = badgeShape,
+        color = if (isMoment) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.size(46.dp).semantics { contentDescription = label },
     ) {
         Icon(
             painterResource(resId),
             contentDescription = null,
-            modifier = Modifier.padding(10.dp),
-            tint = if (item.isMoment) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(11.dp),
+            tint = if (isMoment) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
 }
 
 @Composable
 private fun TimeLine(item: LogItem, use24h: Boolean) {
-    val style = MaterialTheme.typography.bodyMedium
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     when {
-        !item.isMoment -> Text(Formatters.time(item.start, use24h), style = style, color = muted)
+        !item.isMoment -> Text(Formatters.time(item.start, use24h), style = MonoTimeStyle, color = muted)
 
         item.end != null -> Text(
             "${Formatters.time(item.start, use24h)} → ${Formatters.timeRelativeTo(item.end, item.start, use24h)}" +
-                "  ·  ${Formatters.duration(item.duration(item.end)!!)}",
-            style = style,
+                " · ${Formatters.duration(item.duration(item.end)!!)}",
+            style = MonoTimeStyle,
             color = muted,
         )
 
         else -> {
-            // Running moment: tick every second.
             var now by remember { mutableStateOf(Instant.now()) }
             LaunchedEffect(item.id) {
                 while (true) {
@@ -157,9 +185,8 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
                 }
             }
             Text(
-                "${Formatters.time(item.start, use24h)} → now  ·  ${Formatters.stopwatch(item.duration(now)!!)}",
-                style = style,
-                fontWeight = FontWeight.SemiBold,
+                "${Formatters.time(item.start, use24h)} → now · ${Formatters.stopwatch(item.duration(now)!!)}",
+                style = MonoTimeStyle.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary,
             )
         }

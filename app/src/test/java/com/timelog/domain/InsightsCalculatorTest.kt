@@ -3,6 +3,7 @@ package com.timelog.domain
 import com.timelog.data.db.LogType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -41,47 +42,52 @@ class InsightsCalculatorTest {
         assertFalse(g.hasRunningMoment)
         assertEquals(3, g.currentStreak)
         assertEquals(7, g.last7Scores.size)
-        assertEquals(1f, g.last7Scores.last()) // today had highest score (90 + 15 = 105)
+        assertEquals(1f, g.last7Scores.last())
     }
 
-    @Test fun `compute builds 12-week heatmap, tag breakdown, peak hour and recurring things`() {
+    @Test fun `compute builds practical moment averages, thing recency, previous-period comparison and 4-week grid`() {
         val logs = listOf(
-            moment(1, "Deep work", at(2026, 12, 1, 19, 0), at(2026, 12, 1, 20, 0), listOf(work)),
-            thing(2, "Reached home", at(2026, 12, 1, 19, 30), listOf(travel)),
-            thing(3, "Reached home", at(2026, 11, 30, 19, 50), listOf(travel)),
-            moment(4, "Old sprint", at(2026, 10, 1, 10, 0), at(2026, 10, 1, 12, 0), listOf(work)),
+            moment(1, "Commute", at(2026, 12, 1, 18, 0), at(2026, 12, 1, 18, 40), listOf(travel)), // 40m
+            moment(2, "Commute", at(2026, 11, 30, 18, 0), at(2026, 11, 30, 19, 0), listOf(travel)), // 60m
+            thing(3, "Reached home", at(2026, 12, 1, 19, 30), listOf(travel)),
+            thing(4, "Reached home", at(2026, 11, 30, 19, 50), listOf(travel)),
+            moment(5, "Old commute", at(2026, 11, 20, 10, 0), at(2026, 11, 20, 10, 30), listOf(travel)), // previous 7d = 30m
         )
-        val month = InsightsCalculator.compute(logs, InsightsRange.MONTH, now, zone, today)
-        assertEquals(60L, month.totalMomentMinutes)
-        assertEquals(1, month.momentCount)
-        assertEquals(2, month.thingCount)
-        assertEquals(2, month.currentStreak)
-        assertEquals(2, month.bestStreak)
-        assertEquals(19, month.peakHour)
-        assertEquals(12, month.heatmapWeeks.size)
-        assertTrue(month.heatmapWeeks.all { it.size == 7 })
-        // Oct 1 (120m) is the max day inside the 12-week grid (level 4); today (60m + 1 thing = 75) is level 3.
-        val todayCell = month.heatmapWeeks.flatten().first { it.date == today }
-        val oct1Cell = month.heatmapWeeks.flatten().first { it.date == LocalDate.of(2026, 10, 1) }
-        assertEquals(4, oct1Cell.level)
-        assertEquals(3, todayCell.level)
-        assertEquals(60L, todayCell.momentMinutes)
-        // Recurring Things groups case-insensitively and computes typical time (19:40 -> 1180)
-        assertEquals(1, month.recurringThings.size)
-        assertEquals("Reached home", month.recurringThings.first().title)
-        assertEquals(2, month.recurringThings.first().count)
-        assertEquals(19 * 60 + 40, month.recurringThings.first().typicalMinuteOfDay)
-        // All range includes the October sprint
+        val week = InsightsCalculator.compute(logs, InsightsRange.WEEK, now, zone, today)
+        assertEquals(100L, week.totalMomentMinutes)
+        assertEquals(30L, week.previousPeriodMomentMinutes)
+        assertEquals(2, week.momentCount)
+        assertEquals(2, week.thingCount)
+        assertEquals(4, week.heatmapWeeks.size)
+        assertTrue(week.heatmapWeeks.all { it.size == 7 })
+
+        // Moment averages: Commute avg 50m (min 40m, max 60m, total 100m across 2)
+        val commute = week.momentAverages.single()
+        assertEquals("Commute", commute.title)
+        assertEquals(50L, commute.avgMinutes)
+        assertEquals(40L, commute.minMinutes)
+        assertEquals(60L, commute.maxMinutes)
+        assertEquals(2, commute.count)
+
+        // Thing recency & typical time
+        val home = week.recurringThings.single()
+        assertEquals("Reached home", home.title)
+        assertEquals(2, home.count)
+        assertEquals(at(2026, 12, 1, 19, 30), home.lastLogged)
+        assertEquals(19 * 60 + 40, home.typicalMinuteOfDay)
+        assertEquals("30m ago", Formatters.timeAgo(home.lastLogged, now))
+
+        // ALL range has null previous period
         val all = InsightsCalculator.compute(logs, InsightsRange.ALL, now, zone, today)
-        assertEquals(180L, all.totalMomentMinutes)
+        assertNull(all.previousPeriodMomentMinutes)
+        assertEquals(130L, all.totalMomentMinutes)
     }
 
     @Test fun `empty logs produce zeroed snapshot safely`() {
         val snap = InsightsCalculator.compute(emptyList(), InsightsRange.WEEK, now, zone, today)
         assertEquals(0L, snap.totalMomentMinutes)
         assertEquals(0, snap.currentStreak)
-        assertEquals(null, snap.peakHour)
-        assertEquals(12, snap.heatmapWeeks.size)
+        assertEquals(4, snap.heatmapWeeks.size)
         assertTrue(snap.heatmapWeeks.flatten().all { it.level == 0 })
     }
 }

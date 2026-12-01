@@ -1,6 +1,5 @@
 package com.timelog.ui.main
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,12 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -28,12 +27,12 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,28 +46,31 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.timelog.R
+import com.timelog.data.db.LogType
 import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogFilter
@@ -80,6 +82,7 @@ import com.timelog.ui.filter.FilterDialog
 import com.timelog.ui.insights.InsightsDialog
 import com.timelog.ui.logdialog.LogDialog
 import com.timelog.ui.settings.SettingsDialog
+import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.flow.collectLatest
 import java.time.Duration
 import java.time.Instant
@@ -94,7 +97,6 @@ fun MainScreen(viewModel: MainViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
 
-    // When a popup closes, don't let focus jump back into the search field.
     LaunchedEffect(dialog) {
         if (dialog == DialogState.None) focusManager.clearFocus()
     }
@@ -123,7 +125,7 @@ fun MainScreen(viewModel: MainViewModel) {
         onInsightsClick = viewModel::openInsights,
         onSettingsClick = viewModel::openSettings,
         onClearFilters = viewModel::clearFilters,
-        onAdd = { viewModel.openNewLog() },
+        onAddType = { viewModel.openNewLog(type = it) },
         onOpen = viewModel::openEdit,
         onStop = viewModel::stopMoment,
         onDelete = { viewModel.delete(it.id) },
@@ -196,6 +198,7 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainContent(
     state: MainUiState,
@@ -205,55 +208,102 @@ fun MainContent(
     onInsightsClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onClearFilters: () -> Unit,
-    onAdd: () -> Unit,
+    onAddType: (LogType) -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
     onDelete: (LogItem) -> Unit,
 ) {
-    Scaffold(
-        topBar = {
-            TopBar(
-                query = state.filter.query,
-                onQueryChange = onQueryChange,
-                hasFilters = state.filter.hasFilters,
-                onFilterClick = onFilterClick,
-                avatarSeed = state.settings.avatarSeed,
-                onSettingsClick = onSettingsClick,
+    var fabExpanded by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopBar(
+                    query = state.filter.query,
+                    onQueryChange = onQueryChange,
+                    hasFilters = state.filter.hasFilters,
+                    onFilterClick = onFilterClick,
+                    avatarSeed = state.settings.avatarSeed,
+                    onSettingsClick = onSettingsClick,
+                )
+            },
+            snackbarHost = {
+                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 84.dp))
+            },
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                if (state.filter.hasFilters) {
+                    ActiveFilterRow(state.filter, onFilterClick, onClearFilters)
+                }
+                when {
+                    state.loading -> Unit
+                    state.totalCount == 0 -> EmptyState(
+                        illustration = R.drawable.ill_empty_history,
+                        title = "No logs yet",
+                        body = "Tap + to start a Moment or log a Thing,\nlike \"Reached home\".",
+                    )
+                    state.sections.isEmpty() -> EmptyState(
+                        illustration = R.drawable.ill_empty_search,
+                        title = "No matching logs",
+                        body = "Try a different search or filter.",
+                        action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
+                    )
+                    else -> LogList(state, onInsightsClick, onOpen, onStop, onDelete)
+                }
+            }
+        }
+
+        // Scrim when expressive FAB menu is open
+        if (fabExpanded) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
+                    .clickable { fabExpanded = false },
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAdd,
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(64.dp).testTag("add_log"),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "New log", modifier = Modifier.size(28.dp))
-            }
-        },
-        floatingActionButtonPosition = FabPosition.Center,
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (state.filter.hasFilters) {
-                ActiveFilterRow(state.filter, onFilterClick, onClearFilters)
-            }
-            when {
-                state.loading -> Unit
-                state.totalCount == 0 -> EmptyState(
-                    illustration = R.drawable.ill_empty_history,
-                    title = "No logs yet",
-                    body = "Tap + to start a moment or log a thing,\nlike \"Reached home\".",
-                )
-                state.sections.isEmpty() -> EmptyState(
-                    illustration = R.drawable.ill_empty_search,
-                    title = "No matching logs",
-                    body = "Try a different search or filter.",
-                    action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
-                )
-                else -> LogList(state, onInsightsClick, onOpen, onStop, onDelete)
-            }
+        }
+
+        // Material 3 Expressive FloatingActionButtonMenu centered at bottom (matches Draft 3 + pops Moment/Thing choices!)
+        FloatingActionButtonMenu(
+            expanded = fabExpanded,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            button = {
+                ToggleFloatingActionButton(
+                    checked = fabExpanded,
+                    onCheckedChange = { fabExpanded = it },
+                    contentAlignment = Alignment.BottomCenter,
+                    containerSize = ToggleFloatingActionButtonDefaults.containerSizeMedium(),
+                    modifier = Modifier.testTag("add_log"),
+                ) {
+                    val isExpanded by remember { derivedStateOf { checkedProgress > 0.5f } }
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Outlined.Close else Icons.Filled.Add,
+                        contentDescription = if (isExpanded) "Close menu" else "New log",
+                        modifier = Modifier.animateIcon({ checkedProgress }),
+                    )
+                }
+            },
+        ) {
+            FloatingActionButtonMenuItem(
+                onClick = {
+                    fabExpanded = false
+                    onAddType(LogType.MOMENT)
+                },
+                icon = { Icon(painterResource(R.drawable.ic_moment_span), contentDescription = null) },
+                text = { Text("Log Moment") },
+            )
+            FloatingActionButtonMenuItem(
+                onClick = {
+                    fabExpanded = false
+                    onAddType(LogType.THING)
+                },
+                icon = { Icon(painterResource(R.drawable.ic_thing_point), contentDescription = null) },
+                text = { Text("Log Thing") },
+            )
         }
     }
 }
@@ -267,7 +317,6 @@ private fun TopBar(
     avatarSeed: Long?,
     onSettingsClick: () -> Unit,
 ) {
-    // Search pill, filter circle, and avatar circle all share the exact same 48.dp height.
     val controlSize = 48.dp
     Row(
         Modifier
@@ -355,126 +404,53 @@ private fun TopBar(
     }
 }
 
-/** Hero showcase card at the top of the list; taps through to Insights & Heatmap. */
+/** Compact single-line summary pill so the history list starts immediately without clutter. */
 @Composable
-private fun TodayGlanceCard(
+private fun CompactSummaryStrip(
     glance: TodayGlance,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val barActive = MaterialTheme.colorScheme.primary
-    val barMuted = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-    val barEmpty = MaterialTheme.colorScheme.surfaceContainerLowest
-
+    val todayText = buildString {
+        append("Today · ")
+        if (glance.momentMinutes > 0) append(Formatters.duration(Duration.ofMinutes(glance.momentMinutes))).append(" · ")
+        else if (glance.hasRunningMoment) append("Live · ")
+        val total = glance.momentCount + glance.thingCount
+        append(if (total == 1) "1 log" else "$total logs")
+    }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = modifier.fillMaxWidth().testTag("insights_card"),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+        modifier = Modifier.fillMaxWidth().testTag("insights_card"),
     ) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "TODAY AT A GLANCE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Row(
-                        Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_insights_chart),
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            "Insights",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Icon(
-                            Icons.Outlined.ChevronRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    val timeText = when {
-                        glance.momentMinutes > 0 -> Formatters.duration(Duration.ofMinutes(glance.momentMinutes))
-                        glance.hasRunningMoment -> "Live"
-                        else -> "0m"
-                    }
-                    Text(timeText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${glance.momentCount}M · ${glance.thingCount}T",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (glance.currentStreak > 0) {
-                            Spacer(Modifier.width(10.dp))
-                            Icon(
-                                Icons.Outlined.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Text(
-                                "${glance.currentStreak}d",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                // 7-day mini sparkbar
-                Column(Modifier.width(126.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Canvas(Modifier.fillMaxWidth().height(34.dp)) {
-                        val gap = 5.dp.toPx()
-                        val barW = (size.width - gap * 6) / 7f
-                        val radius = CornerRadius(barW / 2f, barW / 2f)
-                        glance.last7Scores.forEachIndexed { idx, score ->
-                            val x = idx * (barW + gap)
-                            drawRoundRect(barEmpty, Offset(x, 0f), Size(barW, size.height), radius)
-                            if (score > 0f) {
-                                val h = (score * size.height).coerceAtLeast(6.dp.toPx())
-                                val color = if (idx == glance.last7Scores.lastIndex) barActive else barMuted
-                                drawRoundRect(color, Offset(x, size.height - h), Size(barW, h), radius)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        glance.last7Labels.forEachIndexed { idx, label ->
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (idx == glance.last7Labels.lastIndex) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+        Row(
+            Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_insights_chart),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                todayText,
+                style = MonoTimeStyle,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "Summary",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Icon(
+                Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -524,15 +500,17 @@ private fun LogList(
     val now = Instant.now()
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("log_list"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (!state.filter.isActive) {
-            item(key = "today-glance", contentType = "glance") {
-                TodayGlanceCard(glance = state.todayGlance, onClick = onInsightsClick)
+            item(key = "today-strip", contentType = "glance") {
+                Box(Modifier.padding(bottom = 10.dp)) {
+                    CompactSummaryStrip(glance = state.todayGlance, onClick = onInsightsClick)
+                }
             }
         }
-        state.sections.forEach { section ->
+        state.sections.forEachIndexed { sectionIdx, section ->
             item(key = "day-${section.date}", contentType = "header") {
                 val dayMins = section.items.filter { it.isMoment }.sumOf { it.duration(now)?.toMinutes() ?: 0L }
                 val summary = buildString {
@@ -540,7 +518,9 @@ private fun LogList(
                     append(if (section.items.size == 1) "1 log" else "${section.items.size} logs")
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (sectionIdx == 0) 4.dp else 18.dp, bottom = 6.dp, start = 6.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -551,44 +531,49 @@ private fun LogList(
                     )
                     Text(
                         summary,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MonoTimeStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            items(section.items, key = { it.id }, contentType = { "log" }) { item ->
-                val dismissState = rememberSwipeToDismissBoxState(
-                    confirmValueChange = { value ->
-                        if (value == SwipeToDismissBoxValue.EndToStart) {
-                            onDelete(item)
-                            true
-                        } else {
-                            false
-                        }
-                    },
-                )
-                SwipeToDismissBox(
-                    state = dismissState,
-                    enableDismissFromStartToEnd = false,
-                    modifier = Modifier.animateItem(),
-                    backgroundContent = {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(24.dp))
-                                .padding(horizontal = 24.dp),
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
-                        }
-                    },
-                ) {
-                    LogCard(
-                        item = item,
-                        use24h = state.settings.use24h,
-                        onClick = { onOpen(item) },
-                        onStop = { onStop(item) },
+            val count = section.items.size
+            section.items.forEachIndexed { idx, item ->
+                item(key = item.id, contentType = "log") {
+                    val cardShape = groupedCardShape(idx, count)
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value == SwipeToDismissBoxValue.EndToStart) {
+                                onDelete(item)
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     )
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        enableDismissFromStartToEnd = false,
+                        modifier = Modifier.animateItem(),
+                        backgroundContent = {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.errorContainer, cardShape)
+                                    .padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        },
+                    ) {
+                        LogCard(
+                            item = item,
+                            use24h = state.settings.use24h,
+                            shape = cardShape,
+                            onClick = { onOpen(item) },
+                            onStop = { onStop(item) },
+                        )
+                    }
                 }
             }
         }
@@ -613,7 +598,7 @@ private fun EmptyState(
             modifier = Modifier.width(180.dp).height(136.dp),
         )
         Spacer(Modifier.height(14.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(6.dp))
         Text(
             body,
