@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Custom SVG vector: Geofence place pin with radius ring -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="1.6"
+        android:pathData="M4.5,18.5C4.5,16.5 7.9,15 12,15C16.1,15 19.5,16.5 19.5,18.5C19.5,20.5 16.1,22 12,22C7.9,22 4.5,20.5 4.5,18.5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2C8.7,2 6,4.7 6,8C6,12.2 12,18.5 12,18.5C12,18.5 18,12.2 18,8C18,4.7 15.3,2 12,2ZM12,10.3C10.7,10.3 9.7,9.3 9.7,8C9.7,6.7 10.7,5.7 12,5.7C13.3,5.7 14.3,6.7 14.3,8C14.3,9.3 13.3,10.3 12,10.3Z" />
+</vector>

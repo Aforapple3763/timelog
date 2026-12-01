@@ -6,17 +6,23 @@ import androidx.lifecycle.viewModelScope
 import com.timelog.data.AppSettings
 import com.timelog.data.DocumentWriter
 import com.timelog.data.LogRepository
+import com.timelog.data.PlaceRepository
 import com.timelog.data.SettingsRepository
 import com.timelog.data.ThemeMode
 import com.timelog.data.db.LogType
 import com.timelog.domain.CsvExporter
+import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.DaySection
+import com.timelog.domain.InsightsCalculator
 import com.timelog.domain.LogDraft
 import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
+import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
+import com.timelog.domain.TodayGlance
 import com.timelog.domain.applyFilter
 import com.timelog.domain.groupByDay
+import com.timelog.system.GeofenceController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -31,14 +37,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
 data class MainUiState(
     val loading: Boolean = true,
+    val allLogs: List<LogItem> = emptyList(),
     val sections: List<DaySection> = emptyList(),
     val totalCount: Int = 0,
+    val todayGlance: TodayGlance = TodayGlance(0, 0, 0, false, 0, List(7) { 0f }, List(7) { "" }),
     val tags: List<Tag> = emptyList(),
+    val places: List<SavedPlace> = emptyList(),
     val filter: LogFilter = LogFilter(),
     val settings: AppSettings = AppSettings(),
 )
@@ -46,9 +56,14 @@ data class MainUiState(
 /** Which popup is on top of the single main screen. */
 sealed interface DialogState {
     data object None : DialogState
-    data object NewLog : DialogState
+    data class NewLog(
+        val initialType: LogType = LogType.MOMENT,
+        val prefillTitle: String? = null,
+        val prefillTagId: Long? = null,
+    ) : DialogState
     data class EditLog(val item: LogItem) : DialogState
     data object Filter : DialogState
+    data object Insights : DialogState
     data object Settings : DialogState
 }
 
@@ -60,8 +75,10 @@ sealed interface UiEvent {
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val repository: LogRepository,
+    private val placeRepository: PlaceRepository,
     private val settingsRepository: SettingsRepository,
     private val documentWriter: DocumentWriter,
+    private val geofences: GeofenceController,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -76,19 +93,23 @@ class MainViewModel @Inject constructor(
     val state: StateFlow<MainUiState> = combine(
         repository.logs,
         repository.tags,
+        placeRepository.places,
         filter,
         settingsRepository.settings,
-    ) { logs, tags, f, settings ->
-        // Drop filter tags that no longer exist (e.g. deleted in Settings).
+    ) { logs, tags, places, f, settings ->
         val existing = tags.mapTo(HashSet()) { it.id }
         val cleanFilter = if (f.tagIds.all { it in existing }) f else f.copy(tagIds = f.tagIds intersect existing)
         val zone = ZoneId.systemDefault()
-        val visible = logs.applyFilter(cleanFilter, now = clock.instant(), zone = zone)
+        val nowInstant = clock.instant()
+        val visible = logs.applyFilter(cleanFilter, now = nowInstant, zone = zone)
         MainUiState(
             loading = false,
+            allLogs = logs,
             sections = visible.groupByDay(zone),
             totalCount = logs.size,
+            todayGlance = InsightsCalculator.todayGlance(logs, now = nowInstant, zone = zone),
             tags = tags,
+            places = places,
             filter = cleanFilter,
             settings = settings,
         )
@@ -100,22 +121,25 @@ class MainViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        // First launch: give the account an automatically generated picture.
         viewModelScope.launch { settingsRepository.ensureAvatarSeed() }
     }
 
     fun now(): Instant = clock.instant()
 
-    // --- popups -----------------------------------------------------------------------------
-    fun openNewLog() = _dialog.update { DialogState.NewLog }
+    // --- popups & deep links ----------------------------------------------------------------
+    fun openNewLog(type: LogType = LogType.MOMENT, prefillTitle: String? = null, prefillTagId: Long? = null) =
+        _dialog.update { DialogState.NewLog(type, prefillTitle, prefillTagId) }
+
     fun openEdit(item: LogItem) = _dialog.update { DialogState.EditLog(item) }
     fun openFilter() = _dialog.update { DialogState.Filter }
+    fun openInsights() = _dialog.update { DialogState.Insights }
     fun openSettings() = _dialog.update { DialogState.Settings }
     fun closeDialog() = _dialog.update { DialogState.None }
 
     // --- search & filter --------------------------------------------------------------------
     fun setQuery(query: String) = filter.update { it.copy(query = query) }
     fun applyFilter(newFilter: LogFilter) = filter.update { newFilter.copy(query = it.query) }
+    fun filterToDay(date: LocalDate) = filter.update { LogFilter(range = DateRangeFilter.Custom(date, date)) }
     fun clearFilters() = filter.update { LogFilter(query = it.query) }
 
     // --- logs -------------------------------------------------------------------------------
@@ -167,6 +191,61 @@ class MainViewModel @Inject constructor(
 
     fun deleteTag(tag: Tag) {
         viewModelScope.launch { repository.deleteTag(tag) }
+    }
+
+    // --- places & geofences -----------------------------------------------------------------
+    fun hasLocationPermission(): Boolean = geofences.hasLocationPermission()
+    fun hasBackgroundLocationPermission(): Boolean = geofences.hasBackgroundLocationPermission()
+
+    suspend fun currentLocation(): Pair<Double, Double>? = geofences.currentLocation()
+
+    fun savePlace(place: SavedPlace) {
+        val err = place.validate()
+        if (err != null) {
+            _events.trySend(UiEvent.Message(err))
+            return
+        }
+        viewModelScope.launch {
+            placeRepository.save(place)
+            syncAllGeofences(silentIfNoPermission = true)
+        }
+    }
+
+    fun togglePlace(place: SavedPlace, enabled: Boolean) {
+        viewModelScope.launch {
+            placeRepository.setEnabled(place.id, enabled)
+            syncAllGeofences(silentIfNoPermission = true)
+        }
+    }
+
+    fun deletePlace(place: SavedPlace) {
+        viewModelScope.launch {
+            placeRepository.delete(place.id)
+            syncAllGeofences(silentIfNoPermission = true)
+        }
+    }
+
+    fun syncAllGeofences(silentIfNoPermission: Boolean = false) {
+        viewModelScope.launch {
+            val enabled = placeRepository.getEnabled()
+            val result = geofences.syncGeofences(enabled)
+            if (result.isFailure && !silentIfNoPermission) {
+                _events.send(UiEvent.Message(result.exceptionOrNull()?.message ?: "Could not sync geofences"))
+            }
+        }
+    }
+
+    fun testPlaceNotification(place: SavedPlace) {
+        viewModelScope.launch {
+            val posted = geofences.sendTestNotification(place)
+            closeDialog()
+            _events.send(
+                UiEvent.Message(
+                    if (posted) "Sent arrival alert for \"${place.name}\""
+                    else "Enable notification permission to test alerts",
+                ),
+            )
+        }
     }
 
     // --- settings ---------------------------------------------------------------------------

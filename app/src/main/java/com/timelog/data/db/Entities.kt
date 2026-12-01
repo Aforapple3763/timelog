@@ -54,3 +54,17 @@ data class LogWithTags(
     )
     val tags: List<TagEntity>,
 )
+
+/** A saved place monitored by on-device geofencing to suggest logging Things on arrival/departure. */
+@Entity(tableName = "saved_places")
+data class SavedPlaceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Float = 150f,
+    val enterTitle: String,
+    val exitTitle: String?,
+    val tagId: Long? = null,
+    val enabled: Boolean = true,
+)

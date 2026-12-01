@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bespoke SVG illustration for Location Geofence Places -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="120dp"
+    android:viewportWidth="180"
+    android:viewportHeight="120">
+    <!-- outer geofence radius rings -->
+    <path
+        android:fillColor="#184F77C5"
+        android:strokeColor="#444F77C5"
+        android:strokeWidth="2"
+        android:pathData="M90,74m-56,0a56,28 0,1 1,112 0a56,28 0,1 1,-112 0" />
+    <path
+        android:fillColor="#264F77C5"
+        android:strokeColor="#774F77C5"
+        android:strokeWidth="2"
+        android:pathData="M90,74m-32,0a32,16 0,1 1,64 0a32,16 0,1 1,-64 0" />
+    <!-- map pin -->
+    <path
+        android:fillColor="#FF4F77C5"
+        android:pathData="M90,18C74.5,18 62,30.5 62,46C62,66 90,94 90,94C90,94 118,66 118,46C118,30.5 105.5,18 90,18Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M90,46m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+    <!-- arrival dot badge -->
+    <path
+        android:fillColor="#FFFFB74D"
+        android:pathData="M114,26m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+</vector>

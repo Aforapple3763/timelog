@@ -80,6 +80,9 @@ import java.time.Instant
 @Composable
 fun LogDialog(
     editing: LogItem?,
+    initialType: LogType = LogType.MOMENT,
+    prefillTitle: String? = null,
+    prefillTagId: Long? = null,
     now: Instant,
     tags: List<Tag>,
     recentThingTitles: List<String>,
@@ -90,12 +93,18 @@ fun LogDialog(
     onDelete: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var type by rememberSaveable { mutableStateOf(editing?.type ?: LogType.MOMENT) }
-    var title by rememberSaveable { mutableStateOf(editing?.title.orEmpty()) }
+    var type by rememberSaveable { mutableStateOf(editing?.type ?: initialType) }
+    var title by rememberSaveable { mutableStateOf(editing?.title ?: prefillTitle.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(editing?.description.orEmpty()) }
     var start by rememberSaveable { mutableStateOf(editing?.start ?: now) }
     var end by rememberSaveable { mutableStateOf(editing?.end) }
-    var selectedTags by rememberSaveable { mutableStateOf(editing?.tags?.map { it.id }?.toSet() ?: emptySet()) }
+    var selectedTags by rememberSaveable {
+        mutableStateOf(
+            editing?.tags?.map { it.id }?.toSet()
+                ?: prefillTagId?.let(::setOf)
+                ?: emptySet(),
+        )
+    }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -189,17 +198,17 @@ fun LogDialog(
 
                     // Time / moment
                     if (type == LogType.THING) {
-                        SectionLabel("Time")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DateTimeField(start, { start = it }, use24h)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            SectionLabel("Time", Modifier.weight(1f))
                             TextButton(onClick = { start = Instant.now() }) { Text("Now") }
                         }
+                        DateTimeField(start, { start = it }, use24h)
                     } else {
-                        SectionLabel("Start · point A")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DateTimeField(start, { start = it }, use24h)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            SectionLabel("Start · point A", Modifier.weight(1f))
                             TextButton(onClick = { start = Instant.now() }) { Text("Now") }
                         }
+                        DateTimeField(start, { start = it }, use24h)
                         SectionLabel("End · point B")
                         val b = end
                         if (b == null) {
@@ -214,8 +223,8 @@ fun LogDialog(
                                 TextButton(onClick = { end = maxOf(Instant.now(), start) }) { Text("Set end") }
                             }
                         } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                DateTimeField(b, { end = it }, use24h)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                DateTimeField(b, { end = it }, use24h, modifier = Modifier.weight(1f))
                                 IconButton(onClick = { end = null }) { Icon(Icons.Outlined.Close, "Clear end") }
                             }
                             val d = Duration.between(start, b)
@@ -299,8 +308,8 @@ fun LogDialog(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

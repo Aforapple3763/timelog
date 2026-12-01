@@ -6,6 +6,27 @@ import java.time.Instant
 
 data class Tag(val id: Long, val name: String, val color: Int)
 
+data class SavedPlace(
+    val id: Long = 0,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Float = 150f,
+    val enterTitle: String,
+    val exitTitle: String?,
+    val tagId: Long? = null,
+    val enabled: Boolean = true,
+) {
+    fun validate(): String? = when {
+        name.isBlank() -> "Place name is required"
+        enterTitle.isBlank() -> "Arrival log title is required"
+        latitude !in -90.0..90.0 -> "Latitude must be between -90 and 90"
+        longitude !in -180.0..180.0 -> "Longitude must be between -180 and 180"
+        radiusMeters !in 50f..2000f -> "Radius must be between 50m and 2000m"
+        else -> null
+    }
+}
+
 data class LogItem(
     val id: Long,
     val type: LogType,

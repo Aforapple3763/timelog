@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bespoke SVG illustration for empty Search / Filter results -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="136dp"
+    android:viewportWidth="180"
+    android:viewportHeight="136">
+    <path
+        android:fillColor="#205B7FBF"
+        android:pathData="M90,18C124,18 150,40 150,70C150,100 124,122 90,122C56,122 30,100 30,70C30,40 56,18 90,18Z" />
+    <!-- faint background rows -->
+    <path
+        android:strokeColor="#445B7FBF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M48,50L116,50" />
+    <path
+        android:strokeColor="#335B7FBF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M48,70L100,70" />
+    <path
+        android:strokeColor="#445B7FBF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M48,90L122,90" />
+    <!-- magnifying glass -->
+    <path
+        android:fillColor="#22FFFFFF"
+        android:strokeColor="#FF4F77C5"
+        android:strokeWidth="5"
+        android:pathData="M96,64m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0" />
+    <path
+        android:strokeColor="#FF4F77C5"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M114,82L134,102" />
+    <!-- subtle cross inside lens -->
+    <path
+        android:strokeColor="#FFFFB74D"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M89,57L103,71M103,57L89,71" />
+</vector>

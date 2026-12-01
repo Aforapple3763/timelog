@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bespoke SVG illustration for Statistics / Insights -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="128dp"
+    android:viewportWidth="180"
+    android:viewportHeight="128">
+    <path
+        android:fillColor="#205B7FBF"
+        android:pathData="M90,14C128,14 156,36 156,66C156,96 128,118 90,118C52,118 24,96 24,66C24,36 52,14 90,14Z" />
+    <!-- mini heatmap tiles on left -->
+    <path android:fillColor="#445B82C9" android:pathData="M42,42h14v14h-14z" />
+    <path android:fillColor="#995B82C9" android:pathData="M60,42h14v14h-14z" />
+    <path android:fillColor="#FF4F77C5" android:pathData="M42,60h14v14h-14z" />
+    <path android:fillColor="#FFFFB74D" android:pathData="M60,60h14v14h-14z" />
+    <path android:fillColor="#665B82C9" android:pathData="M42,78h14v14h-14z" />
+    <path android:fillColor="#FF4F77C5" android:pathData="M60,78h14v14h-14z" />
+    <!-- ascending bars on right -->
+    <path android:fillColor="#665B82C9" android:pathData="M90,72L100,72A4,4 0,0 1,104 76L104,92L86,92L86,76A4,4 0,0 1,90 72Z" />
+    <path android:fillColor="#AA5B82C9" android:pathData="M112,56L122,56A4,4 0,0 1,126 60L126,92L108,92L108,60A4,4 0,0 1,112 56Z" />
+    <path android:fillColor="#FF4F77C5" android:pathData="M134,38L144,38A4,4 0,0 1,148 42L148,92L130,92L130,42A4,4 0,0 1,134 38Z" />
+    <!-- trend sparkline -->
+    <path
+        android:strokeColor="#FFFFB74D"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M95,62L117,46L139,28" />
+    <path
+        android:fillColor="#FFFFB74D"
+        android:pathData="M139,28m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+</vector>

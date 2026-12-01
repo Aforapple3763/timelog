@@ -10,6 +10,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -48,6 +50,18 @@ interface LogDao {
     )
     fun observeRecentTitles(type: LogType, limit: Int): Flow<List<String>>
 
+    @Query("SELECT * FROM logs WHERE type = 'MOMENT' AND endTime IS NULL ORDER BY startTime DESC LIMIT 1")
+    suspend fun getLatestRunningMoment(): LogEntity?
+
+    @Query("SELECT * FROM logs ORDER BY startTime DESC, id DESC LIMIT 1")
+    suspend fun getLatestLog(): LogEntity?
+
+    @Query("SELECT title FROM logs WHERE type = 'THING' ORDER BY createdAt DESC LIMIT 1")
+    suspend fun getMostRecentThingTitle(): String?
+
+    @Query("SELECT * FROM logs WHERE startTime >= :sinceMillis ORDER BY startTime DESC")
+    suspend fun getSince(sinceMillis: Long): List<LogEntity>
+
     /** Insert/replace a log and its tag links atomically. Returns the log id. */
     @Transaction
     suspend fun saveWithTags(log: LogEntity, tagIds: Collection<Long>): Long {
@@ -76,6 +90,27 @@ interface TagDao {
     suspend fun findByName(name: String): TagEntity?
 }
 
+@Dao
+interface PlaceDao {
+    @Query("SELECT * FROM saved_places ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<SavedPlaceEntity>>
+
+    @Query("SELECT * FROM saved_places WHERE enabled = 1")
+    suspend fun getEnabled(): List<SavedPlaceEntity>
+
+    @Query("SELECT * FROM saved_places WHERE id = :id")
+    suspend fun getById(id: Long): SavedPlaceEntity?
+
+    @Upsert
+    suspend fun upsert(place: SavedPlaceEntity): Long
+
+    @Query("UPDATE saved_places SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean)
+
+    @Query("DELETE FROM saved_places WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
 class Converters {
     @androidx.room.TypeConverter
     fun fromType(type: LogType): String = type.name
@@ -85,12 +120,35 @@ class Converters {
 }
 
 @Database(
-    entities = [LogEntity::class, TagEntity::class, LogTagCrossRef::class],
-    version = 1,
+    entities = [LogEntity::class, TagEntity::class, LogTagCrossRef::class, SavedPlaceEntity::class],
+    version = 2,
     exportSchema = true,
 )
 @androidx.room.TypeConverters(Converters::class)
 abstract class TimeLogDatabase : RoomDatabase() {
     abstract fun logDao(): LogDao
     abstract fun tagDao(): TagDao
+    abstract fun placeDao(): PlaceDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_places` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `latitude` REAL NOT NULL,
+                        `longitude` REAL NOT NULL,
+                        `radiusMeters` REAL NOT NULL,
+                        `enterTitle` TEXT NOT NULL,
+                        `exitTitle` TEXT,
+                        `tagId` INTEGER,
+                        `enabled` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+    }
 }

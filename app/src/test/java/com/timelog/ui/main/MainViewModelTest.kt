@@ -3,14 +3,18 @@ package com.timelog.ui.main
 import com.timelog.data.AppSettings
 import com.timelog.data.DocumentWriter
 import com.timelog.data.LogRepository
+import com.timelog.data.PlaceRepository
 import com.timelog.data.SettingsRepository
 import com.timelog.data.ThemeMode
 import com.timelog.data.db.LogType
+import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.LogDraft
 import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
+import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
 import com.timelog.domain.TypeFilter
+import com.timelog.system.GeofenceController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -38,14 +43,18 @@ class MainViewModelTest {
     private val now = Instant.parse("2026-12-01T08:00:00Z")
     private val clock = Clock.fixed(now, ZoneId.of("UTC"))
     private lateinit var repo: FakeLogRepository
+    private lateinit var places: FakePlaceRepository
     private lateinit var settings: FakeSettingsRepository
+    private lateinit var geofences: FakeGeofenceController
     private lateinit var vm: MainViewModel
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         repo = FakeLogRepository(clock)
+        places = FakePlaceRepository()
         settings = FakeSettingsRepository()
-        vm = MainViewModel(repo, settings, FakeWriter(), clock)
+        geofences = FakeGeofenceController()
+        vm = MainViewModel(repo, places, settings, FakeWriter(), geofences, clock)
     }
 
     @After fun tearDown() = Dispatchers.resetMain()
@@ -107,13 +116,24 @@ class MainViewModelTest {
 
     @Test fun `export writes csv, closes settings, and reports count`() = runTest {
         val writer = FakeWriter()
-        val exportVm = MainViewModel(repo, settings, writer, clock)
+        val exportVm = MainViewModel(repo, places, settings, writer, geofences, clock)
         exportVm.save(draft(LogType.THING, "Reached home"))
         exportVm.openSettings()
         exportVm.exportCsv("content://test/export.csv")
         assertEquals(DialogState.None, exportVm.dialog.value)
         assertEquals(UiEvent.Message("Exported 1 log"), exportVm.events.first())
         assertTrue(writer.lastText!!.contains("Reached home"))
+    }
+
+    @Test fun `saving a place syncs geofences and filterToDay sets custom single-day range`() = runTest {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        vm.savePlace(SavedPlace(name = "Home", latitude = 17.4, longitude = 78.5, enterTitle = "Reached home", exitTitle = "Left home"))
+        assertEquals(1, vm.state.value.places.size)
+        assertEquals(1, geofences.lastSyncedCount)
+
+        val day = LocalDate.of(2026, 12, 1)
+        vm.filterToDay(day)
+        assertEquals(DateRangeFilter.Custom(day, day), vm.state.value.filter.range)
     }
 }
 
@@ -153,6 +173,23 @@ private class FakeLogRepository(private val clock: Clock) : LogRepository {
     override suspend fun deleteTag(tag: Tag) = tagList.update { it - tag }
 }
 
+private class FakePlaceRepository : PlaceRepository {
+    private val list = MutableStateFlow<List<SavedPlace>>(emptyList())
+    private var nextId = 1L
+    override val places: Flow<List<SavedPlace>> = list
+    override suspend fun getEnabled(): List<SavedPlace> = list.value.filter { it.enabled }
+    override suspend fun getById(id: Long): SavedPlace? = list.value.find { it.id == id }
+    override suspend fun save(place: SavedPlace): Long {
+        val id = if (place.id == 0L) nextId++ else place.id
+        val saved = place.copy(id = id)
+        list.update { it.filterNot { p -> p.id == id } + saved }
+        return id
+    }
+    override suspend fun setEnabled(id: Long, enabled: Boolean) =
+        list.update { l -> l.map { if (it.id == id) it.copy(enabled = enabled) else it } }
+    override suspend fun delete(id: Long) = list.update { l -> l.filterNot { it.id == id } }
+}
+
 private class FakeSettingsRepository : SettingsRepository {
     private val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
@@ -167,4 +204,16 @@ private class FakeWriter : DocumentWriter {
     override suspend fun writeText(uri: String, text: String) {
         lastText = text
     }
+}
+
+private class FakeGeofenceController : GeofenceController {
+    var lastSyncedCount: Int = 0
+    override fun hasLocationPermission(): Boolean = true
+    override fun hasBackgroundLocationPermission(): Boolean = true
+    override suspend fun syncGeofences(places: List<SavedPlace>): Result<Int> {
+        lastSyncedCount = places.count { it.enabled }
+        return Result.success(lastSyncedCount)
+    }
+    override suspend fun currentLocation(): Pair<Double, Double> = 17.4 to 78.5
+    override fun sendTestNotification(place: SavedPlace): Boolean = true
 }

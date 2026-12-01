@@ -1,9 +1,12 @@
 package com.timelog.ui.settings
 
+import android.Manifest
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,14 +23,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,29 +52,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.timelog.R
 import com.timelog.data.AppSettings
 import com.timelog.data.ThemeMode
+import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.IdenticonAvatar
 import com.timelog.ui.theme.TagPalette
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Locale
 
-/** "Setting includes tags / others": avatar, tags, appearance and export. */
+/** "Setting includes tags / others": avatar, tags, saved places (geofences), appearance and export. */
 @Composable
 fun SettingsDialog(
     settings: AppSettings,
     tags: List<Tag>,
+    places: List<SavedPlace>,
     logCount: Int,
+    hasLocationPermission: Boolean,
+    hasBackgroundLocation: Boolean,
+    onCurrentLocation: suspend () -> Pair<Double, Double>?,
+    onSavePlace: (SavedPlace) -> Unit,
+    onTogglePlace: (SavedPlace, Boolean) -> Unit,
+    onDeletePlace: (SavedPlace) -> Unit,
+    onTestPlace: (SavedPlace) -> Unit,
+    onPermissionsUpdated: () -> Unit,
     onRegenerateAvatar: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onUse24h: (Boolean) -> Unit,
@@ -76,17 +101,28 @@ fun SettingsDialog(
     onExport: (Uri) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // null = closed, Tag(id = 0) = new tag
     var editingTag by remember { mutableStateOf<Tag?>(null) }
+    var editingPlace by remember { mutableStateOf<SavedPlace?>(null) }
+    var locGranted by remember(hasLocationPermission) { mutableStateOf(hasLocationPermission) }
+    var bgGranted by remember(hasBackgroundLocation) { mutableStateOf(hasBackgroundLocation) }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let(onExport)
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true) locGranted = true
+        onPermissionsUpdated()
+    }
+    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) bgGranted = true
+        onPermissionsUpdated()
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(0.92f).heightIn(max = 680.dp).testTag("settings_dialog"),
+            modifier = Modifier.fillMaxWidth(0.92f).heightIn(max = 700.dp).testTag("settings_dialog"),
         ) {
             Column {
                 Row(
@@ -126,10 +162,107 @@ fun SettingsDialog(
                             Icon(Icons.Outlined.Edit, "Edit ${tag.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    TextButton(onClick = { editingTag = Tag(0, "", TagPalette[tags.size % TagPalette.size].toArgb()) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    TextButton(
+                        onClick = { editingTag = Tag(0, "", TagPalette[tags.size % TagPalette.size].toArgb()) },
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
                         Icon(Icons.Outlined.Add, null)
                         Spacer(Modifier.width(8.dp))
                         Text("Add tag")
+                    }
+
+                    SectionDivider("Places & Geofences")
+                    if (places.isEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ill_geofence_place),
+                                contentDescription = null,
+                                modifier = Modifier.width(72.dp).height(52.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "Get a quiet 1-tap prompt like \"Reached home\" when arriving at saved places. 100% on-device.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        places.forEach { place ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editingPlace = place }
+                                    .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_place_pin),
+                                    contentDescription = null,
+                                    tint = if (place.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(place.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${place.enterTitle} · ${place.radiusMeters.toInt()}m",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = { onTestPlace(place) }) {
+                                    Icon(Icons.Outlined.NotificationsActive, "Test alert for ${place.name}", modifier = Modifier.size(20.dp))
+                                }
+                                Switch(checked = place.enabled, onCheckedChange = { onTogglePlace(place, it) })
+                            }
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                editingPlace = SavedPlace(
+                                    name = "",
+                                    latitude = 0.0,
+                                    longitude = 0.0,
+                                    radiusMeters = 150f,
+                                    enterTitle = "Reached home",
+                                    exitTitle = "Left home",
+                                )
+                            },
+                        ) {
+                            Icon(Icons.Outlined.Add, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Add place")
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (!locGranted) {
+                            TextButton(
+                                onClick = {
+                                    val perms = buildList {
+                                        add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            add(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }.toTypedArray()
+                                    permLauncher.launch(perms)
+                                },
+                            ) { Text("Enable GPS") }
+                        } else if (!bgGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            TextButton(onClick = { bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) {
+                                Text("Always allow")
+                            }
+                        }
                     }
 
                     SectionDivider("Appearance")
@@ -162,7 +295,7 @@ fun SettingsDialog(
                         Text(if (logCount == 1) "Export 1 log as CSV" else "Export $logCount logs as CSV")
                     }
                     Text(
-                        "TimeLog 1.0.0",
+                        "TimeLog 1.1.0 · Google Sans Code",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -182,6 +315,16 @@ fun SettingsDialog(
             },
             onDelete = if (tag.id == 0L) null else ({ onDeleteTag(tag); editingTag = null }),
             onDismiss = { editingTag = null },
+        )
+    }
+
+    editingPlace?.let { place ->
+        PlaceEditDialog(
+            place = place,
+            onCurrentLocation = onCurrentLocation,
+            onSave = { updated -> onSavePlace(updated); editingPlace = null },
+            onDelete = if (place.id == 0L) null else ({ onDeletePlace(place); editingPlace = null }),
+            onDismiss = { editingPlace = null },
         )
     }
 }
@@ -260,6 +403,141 @@ private fun TagEditDialog(
                     TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
                 TextButton(onClick = { if (confirmDelete) confirmDelete = false else onDismiss() }) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaceEditDialog(
+    place: SavedPlace,
+    onCurrentLocation: suspend () -> Pair<Double, Double>?,
+    onSave: (SavedPlace) -> Unit,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(place.name) }
+    var enterTitle by remember { mutableStateOf(place.enterTitle) }
+    var exitTitle by remember { mutableStateOf(place.exitTitle.orEmpty()) }
+    var latText by remember { mutableStateOf(if (place.id == 0L && place.latitude == 0.0) "" else String.format(Locale.US, "%.5f", place.latitude)) }
+    var lngText by remember { mutableStateOf(if (place.id == 0L && place.longitude == 0.0) "" else String.format(Locale.US, "%.5f", place.longitude)) }
+    var radius by remember { mutableStateOf(place.radiusMeters) }
+    var locStatus by remember { mutableStateOf<String?>(null) }
+
+    val lat = latText.toDoubleOrNull()
+    val lng = lngText.toDoubleOrNull()
+    val valid = name.isNotBlank() && enterTitle.isNotBlank() && lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (place.id == 0L) "New place" else "Edit place") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        if (place.id == 0L && it.isNotBlank()) {
+                            enterTitle = "Reached ${it.trim().lowercase()}"
+                            exitTitle = "Left ${it.trim().lowercase()}"
+                        }
+                    },
+                    label = { Text("Place name") },
+                    placeholder = { Text("e.g. Home, Office, Gym") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = enterTitle,
+                    onValueChange = { enterTitle = it },
+                    label = { Text("On arrival (Thing title)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = exitTitle,
+                    onValueChange = { exitTitle = it },
+                    label = { Text("On departure (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = latText,
+                        onValueChange = { latText = it },
+                        label = { Text("Latitude") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = lngText,
+                        onValueChange = { lngText = it },
+                        label = { Text("Longitude") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            locStatus = "Fetching GPS…"
+                            val coords = onCurrentLocation()
+                            if (coords != null) {
+                                latText = String.format(Locale.US, "%.5f", coords.first)
+                                lngText = String.format(Locale.US, "%.5f", coords.second)
+                                locStatus = "Location filled"
+                            } else {
+                                locStatus = "Grant GPS permission or enter coordinates"
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Use current location")
+                }
+                locStatus?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Radius", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(100f, 150f, 300f, 500f).forEach { r ->
+                        FilterChip(selected = radius == r, onClick = { radius = r }, label = { Text("${r.toInt()}m") })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onSave(
+                        place.copy(
+                            name = name.trim(),
+                            enterTitle = enterTitle.trim(),
+                            exitTitle = exitTitle.trim().ifEmpty { null },
+                            latitude = lat!!,
+                            longitude = lng!!,
+                            radiusMeters = radius,
+                        ),
+                    )
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
     )

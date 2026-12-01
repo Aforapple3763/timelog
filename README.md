@@ -1,56 +1,59 @@
 # TimeLog
 
-A small native Android app (Kotlin and Jetpack Compose) for logging time. There are two kinds of log:
+A minimalist native Android app (Kotlin, Jetpack Compose, **Google Sans Code** monospace, 100% SVG/VectorDrawables) for logging time offline:
 
-- **Moments**: a span from **point A** (start) to **point B** (end). Start one now and tap **Stop** later, or enter both times afterwards.
-- **Things**: a **single point** in time, such as "Reached home" or "Started the journey". Each Thing is its own entry and is never linked to another.
+- **Moments**: spans from **point A** (start) to **point B** (end). Start one now and tap **Stop** later, or fill in both times afterwards.
+- **Things**: **single independent points** in time (like *"Reached home"* or *"Started the journey"*), never linked to another entry.
 
-## The one screen
+## Features
 
 | Area | What it does |
 |---|---|
-| Search bar | Searches titles, descriptions and tag names |
-| Filter icon | Filters by type (All, Moments, Things), tags, and date (Today, Last 7 days, Last 30 days, or a custom range). A dot on the icon means a filter is on. |
-| Avatar | Opens Settings. The avatar is generated on first launch. |
-| List | All logs, newest first, grouped by day. Tap to edit; swipe left to delete (with Undo). |
-| **+** | Opens the log popup with **Moments \| Things** tabs: Title, time (calendar and clock), Description, Tags |
+| Unified top bar | 48 dp search pill, circular filter button (with active badge), and auto-generated identicon avatar opening Settings |
+| Today at a glance | Hero summary card with live Moment time, count, streak, and 7-day mini sparkbars; taps into Insights |
+| Insights & Heatmap | 12-week interactive GitHub-style activity heatmap (tap any day to inspect or filter), 7D/30D/All stats, tag breakdown bars, 24h daily rhythm chart, and top recurring Things |
+| History list | All logs newest-first grouped by day with per-day totals; tap to edit, swipe left to delete with Undo |
+| Log popup (`+`) | **Moments \| Things** tabs, recent-title chips, date/time pickers, description, and inline tag creation |
+| Home Screen Widget | Resizable Material You widget with today's summary, 1-tap Stop for running Moments, `+ Moment`, `+ Thing`, and 1-tap Quick Thing logging |
+| Quick Settings Tile | Toggle a running Moment straight from Android's Quick Settings shade |
+| Places & Geofences | On-device geofences for saved places with quiet 1-tap *"Log now"* arrival/departure notifications |
+| Settings | Avatar regeneration, tag manager, saved places, Light/Dark/System theme, 12h/24h time, CSV export |
 
-Settings has the avatar (with regenerate), tag management (name and colour), theme (System, Light, Dark), 24-hour time, and CSV export.
-
-All data stays on the device: logs and tags in Room/SQLite, preferences in DataStore. There's no account and no network access.
+All data stays strictly on the device: Room/SQLite (v2 with `MIGRATION_1_2`) for logs, tags, and saved places; DataStore for preferences. Zero PNGs — all icons and illustrations are Android VectorDrawables.
 
 ## Tech
 
-Kotlin 2.0, Jetpack Compose, Material 3 (dynamic colour on Android 12 and later), MVVM, Hilt, Room, DataStore, coroutines and Flow.
-Min SDK 26, target SDK 35.
+Kotlin 2.0, Jetpack Compose, Material 3 (dynamic colour on Android 12+), bundled **Google Sans Code** variable font (OFL), MVVM, Hilt, Room, DataStore, Google Play Services Location (Geofencing), coroutines & Flow. Min SDK 26, target SDK 35.
 
 ```
 app/src/main/java/com/timelog/
-├── data/        Room entities and DAOs, LogRepository, SettingsRepository, DocumentWriter
-├── domain/      LogItem/LogDraft, LogFilter, day grouping and formatting, CsvExporter, Identicon
+├── data/        Room DB v2 & DAOs, LogRepository, PlaceRepository, SettingsRepository, DocumentWriter
+├── domain/      LogItem/LogDraft/SavedPlace, LogFilter, InsightsCalculator, Formatters, CsvExporter, Identicon
+├── system/      TimeLogWidgetProvider, TimeLogTileService, GeofenceManager/Receivers, NotificationHelper
 ├── di/          Hilt modules
 └── ui/
-    ├── main/        MainScreen, LogCard, MainViewModel
+    ├── main/        MainScreen (+ TodayGlanceCard), LogCard, MainViewModel
+    ├── insights/    InsightsDialog (12-week heatmap, tag bars, 24h rhythm, top Things)
     ├── logdialog/   LogDialog (Moments | Things)
     ├── filter/      FilterDialog
-    ├── settings/    SettingsDialog
+    ├── settings/    SettingsDialog (+ Places & Geofences manager)
     ├── components/  IdenticonAvatar, DateTimeField, chips
-    └── theme/
+    └── theme/       TimeLogTheme + Google Sans Code Typography
 ```
 
 ## Build
 
-Requires JDK 17 and the Android SDK (platform 35).
+Requires JDK 17 and Android SDK (platform 35).
 
 ```bash
-./gradlew testDebugUnitTest   # 20 JVM unit tests (domain and ViewModel)
+./gradlew testDebugUnitTest   # 24 JVM unit tests (domain, insights & ViewModel)
 ./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### Building on Linux ARM64
 
-Google only publishes `aapt2` for x86-64. On an ARM64 Linux host, get a native ARM64 `aapt2` (for example from `lzhiyong/android-sdk-tools`) and add it to `~/.gradle/gradle.properties`, not to the project:
+Google only publishes `aapt2` for x86-64. On an ARM64 Linux host, point `~/.gradle/gradle.properties` to a native ARM64 `aapt2` (e.g. from `lzhiyong/android-sdk-tools`):
 
 ```properties
 android.aapt2FromMavenOverride=/path/to/arm64/aapt2

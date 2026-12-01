@@ -1,5 +1,7 @@
 package com.timelog.ui.main
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,24 +55,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.collectLatest
+import com.timelog.R
 import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
+import com.timelog.domain.TodayGlance
 import com.timelog.domain.TypeFilter
 import com.timelog.ui.components.IdenticonAvatar
 import com.timelog.ui.filter.FilterDialog
+import com.timelog.ui.insights.InsightsDialog
 import com.timelog.ui.logdialog.LogDialog
 import com.timelog.ui.settings.SettingsDialog
+import kotlinx.coroutines.flow.collectLatest
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 
 @Composable
@@ -108,9 +120,10 @@ fun MainScreen(viewModel: MainViewModel) {
         snackbar = snackbar,
         onQueryChange = viewModel::setQuery,
         onFilterClick = viewModel::openFilter,
+        onInsightsClick = viewModel::openInsights,
         onSettingsClick = viewModel::openSettings,
         onClearFilters = viewModel::clearFilters,
-        onAdd = viewModel::openNewLog,
+        onAdd = { viewModel.openNewLog() },
         onOpen = viewModel::openEdit,
         onStop = viewModel::stopMoment,
         onDelete = { viewModel.delete(it.id) },
@@ -118,8 +131,23 @@ fun MainScreen(viewModel: MainViewModel) {
 
     when (val d = dialog) {
         DialogState.None -> Unit
-        DialogState.NewLog, is DialogState.EditLog -> LogDialog(
-            editing = (d as? DialogState.EditLog)?.item,
+        is DialogState.NewLog -> LogDialog(
+            editing = null,
+            initialType = d.initialType,
+            prefillTitle = d.prefillTitle,
+            prefillTagId = d.prefillTagId,
+            now = remember(d) { viewModel.now() },
+            tags = state.tags,
+            recentThingTitles = recentThings,
+            recentMomentTitles = recentMoments,
+            use24h = state.settings.use24h,
+            onCreateTag = viewModel::createTag,
+            onSave = viewModel::save,
+            onDelete = { viewModel.delete(it) },
+            onDismiss = viewModel::closeDialog,
+        )
+        is DialogState.EditLog -> LogDialog(
+            editing = d.item,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
             recentThingTitles = recentThings,
@@ -136,10 +164,26 @@ fun MainScreen(viewModel: MainViewModel) {
             onApply = { viewModel.applyFilter(it); viewModel.closeDialog() },
             onDismiss = viewModel::closeDialog,
         )
+        DialogState.Insights -> InsightsDialog(
+            logs = state.allLogs,
+            now = remember(d) { viewModel.now() },
+            use24h = state.settings.use24h,
+            onFilterDay = viewModel::filterToDay,
+            onDismiss = viewModel::closeDialog,
+        )
         DialogState.Settings -> SettingsDialog(
             settings = state.settings,
             tags = state.tags,
+            places = state.places,
             logCount = state.totalCount,
+            hasLocationPermission = viewModel.hasLocationPermission(),
+            hasBackgroundLocation = viewModel.hasBackgroundLocationPermission(),
+            onCurrentLocation = viewModel::currentLocation,
+            onSavePlace = viewModel::savePlace,
+            onTogglePlace = viewModel::togglePlace,
+            onDeletePlace = viewModel::deletePlace,
+            onTestPlace = viewModel::testPlaceNotification,
+            onPermissionsUpdated = { viewModel.syncAllGeofences(silentIfNoPermission = true) },
             onRegenerateAvatar = { viewModel.regenerateAvatar() },
             onThemeMode = { viewModel.setThemeMode(it) },
             onUse24h = { viewModel.setUse24h(it) },
@@ -158,6 +202,7 @@ fun MainContent(
     snackbar: SnackbarHostState,
     onQueryChange: (String) -> Unit,
     onFilterClick: () -> Unit,
+    onInsightsClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onClearFilters: () -> Unit,
     onAdd: () -> Unit,
@@ -197,17 +242,17 @@ fun MainContent(
             when {
                 state.loading -> Unit
                 state.totalCount == 0 -> EmptyState(
-                    icon = { Icon(Icons.Outlined.HourglassEmpty, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline) },
+                    illustration = R.drawable.ill_empty_history,
                     title = "No logs yet",
                     body = "Tap + to start a moment or log a thing,\nlike \"Reached home\".",
                 )
                 state.sections.isEmpty() -> EmptyState(
-                    icon = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline) },
+                    illustration = R.drawable.ill_empty_search,
                     title = "No matching logs",
                     body = "Try a different search or filter.",
                     action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
                 )
-                else -> LogList(state, onOpen, onStop, onDelete)
+                else -> LogList(state, onInsightsClick, onOpen, onStop, onDelete)
             }
         }
     }
@@ -310,6 +355,130 @@ private fun TopBar(
     }
 }
 
+/** Hero showcase card at the top of the list; taps through to Insights & Heatmap. */
+@Composable
+private fun TodayGlanceCard(
+    glance: TodayGlance,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val barActive = MaterialTheme.colorScheme.primary
+    val barMuted = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val barEmpty = MaterialTheme.colorScheme.surfaceContainerLowest
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier.fillMaxWidth().testTag("insights_card"),
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "TODAY AT A GLANCE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Row(
+                        Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_insights_chart),
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "Insights",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    val timeText = when {
+                        glance.momentMinutes > 0 -> Formatters.duration(Duration.ofMinutes(glance.momentMinutes))
+                        glance.hasRunningMoment -> "Live"
+                        else -> "0m"
+                    }
+                    Text(timeText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${glance.momentCount}M · ${glance.thingCount}T",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (glance.currentStreak > 0) {
+                            Spacer(Modifier.width(10.dp))
+                            Icon(
+                                Icons.Outlined.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Text(
+                                "${glance.currentStreak}d",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                // 7-day mini sparkbar
+                Column(Modifier.width(126.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+                        val gap = 5.dp.toPx()
+                        val barW = (size.width - gap * 6) / 7f
+                        val radius = CornerRadius(barW / 2f, barW / 2f)
+                        glance.last7Scores.forEachIndexed { idx, score ->
+                            val x = idx * (barW + gap)
+                            drawRoundRect(barEmpty, Offset(x, 0f), Size(barW, size.height), radius)
+                            if (score > 0f) {
+                                val h = (score * size.height).coerceAtLeast(6.dp.toPx())
+                                val color = if (idx == glance.last7Scores.lastIndex) barActive else barMuted
+                                drawRoundRect(color, Offset(x, size.height - h), Size(barW, h), radius)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        glance.last7Labels.forEachIndexed { idx, label ->
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (idx == glance.last7Labels.lastIndex) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -> Unit) {
     val parts = buildList {
@@ -346,24 +515,46 @@ private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -
 @Composable
 private fun LogList(
     state: MainUiState,
+    onInsightsClick: () -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
     onDelete: (LogItem) -> Unit,
 ) {
     val today = LocalDate.now()
+    val now = Instant.now()
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("log_list"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (!state.filter.isActive) {
+            item(key = "today-glance", contentType = "glance") {
+                TodayGlanceCard(glance = state.todayGlance, onClick = onInsightsClick)
+            }
+        }
         state.sections.forEach { section ->
             item(key = "day-${section.date}", contentType = "header") {
-                Text(
-                    Formatters.dayLabel(section.date, today).uppercase(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-                )
+                val dayMins = section.items.filter { it.isMoment }.sumOf { it.duration(now)?.toMinutes() ?: 0L }
+                val summary = buildString {
+                    if (dayMins > 0) append(Formatters.duration(Duration.ofMinutes(dayMins))).append(" · ")
+                    append(if (section.items.size == 1) "1 log" else "${section.items.size} logs")
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        Formatters.dayLabel(section.date, today).uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             items(section.items, key = { it.id }, contentType = { "log" }) { item ->
                 val dismissState = rememberSwipeToDismissBoxState(
@@ -406,7 +597,7 @@ private fun LogList(
 
 @Composable
 private fun EmptyState(
-    icon: @Composable () -> Unit,
+    illustration: Int,
     title: String,
     body: String,
     action: (@Composable () -> Unit)? = null,
@@ -416,7 +607,12 @@ private fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.padding(bottom = 12.dp)) { icon() }
+        Image(
+            painter = painterResource(illustration),
+            contentDescription = null,
+            modifier = Modifier.width(180.dp).height(136.dp),
+        )
+        Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         Text(

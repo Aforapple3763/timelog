@@ -38,6 +38,7 @@ class RoomLogRepository @Inject constructor(
     private val logDao: LogDao,
     private val tagDao: TagDao,
     private val clock: Clock,
+    private val surfaceRefresher: SystemSurfaceRefresher,
 ) : LogRepository {
 
     override val logs: Flow<List<LogItem>> = logDao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -60,14 +61,18 @@ class RoomLogRepository @Inject constructor(
             endTime = d.end?.toEpochMilli(),
             createdAt = createdAt ?: clock.millis(),
         )
-        return logDao.saveWithTags(entity, d.tagIds)
+        return logDao.saveWithTags(entity, d.tagIds).also { surfaceRefresher.refresh() }
     }
 
-    override suspend fun stopMoment(id: Long, end: Instant) = logDao.setEndTime(id, end.toEpochMilli())
+    override suspend fun stopMoment(id: Long, end: Instant) {
+        logDao.setEndTime(id, end.toEpochMilli())
+        surfaceRefresher.refresh()
+    }
 
     override suspend fun delete(id: Long): LogItem? {
         val existing = logDao.getById(id)?.toDomain() ?: return null
         logDao.delete(id)
+        surfaceRefresher.refresh()
         return existing
     }
 
@@ -84,6 +89,7 @@ class RoomLogRepository @Inject constructor(
             ),
             item.tags.map { it.id },
         )
+        surfaceRefresher.refresh()
     }
 
     override suspend fun allLogs(): List<LogItem> = logDao.getAll().map { it.toDomain() }

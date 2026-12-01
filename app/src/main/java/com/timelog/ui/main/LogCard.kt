@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material.icons.outlined.Timelapse
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
@@ -34,11 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.timelog.R
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogItem
 import com.timelog.ui.components.ColorDot
@@ -118,14 +118,14 @@ fun LogCard(
 
 @Composable
 private fun TypeBadge(item: LogItem) {
-    val (icon, label) = if (item.isMoment) Icons.Outlined.Timelapse to "Moment" else Icons.Outlined.RadioButtonChecked to "Thing"
+    val (resId, label) = if (item.isMoment) R.drawable.ic_moment_span to "Moment" else R.drawable.ic_thing_point to "Thing"
     Surface(
         shape = CircleShape,
         color = if (item.isMoment) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.size(44.dp).semantics { contentDescription = label },
     ) {
         Icon(
-            icon,
+            painterResource(resId),
             contentDescription = null,
             modifier = Modifier.padding(10.dp),
             tint = if (item.isMoment) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
