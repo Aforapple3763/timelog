@@ -1,0 +1,127 @@
+package com.timelog.domain
+
+import com.timelog.data.db.LogType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class DomainTest {
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private val today = LocalDate.of(2026, 12, 1)
+    private val now = at(2026, 12, 1, 13, 0)
+
+    private fun at(y: Int, m: Int, d: Int, h: Int, min: Int): Instant =
+        LocalDateTime.of(y, m, d, h, min).atZone(zone).toInstant()
+
+    private val work = Tag(1, "Work", 0)
+    private val travel = Tag(2, "Travel", 0)
+
+    private fun thing(id: Long, title: String, t: Instant, tags: List<Tag> = emptyList(), desc: String? = null) =
+        LogItem(id, LogType.THING, title, desc, t, null, tags, t)
+
+    private fun moment(id: Long, title: String, a: Instant, b: Instant?, tags: List<Tag> = emptyList()) =
+        LogItem(id, LogType.MOMENT, title, null, a, b, tags, a)
+
+    private val reachedHome = thing(1, "Reached home", at(2026, 12, 1, 9, 0), listOf(travel))
+    private val startedJourney = thing(2, "Started the journey", at(2026, 11, 30, 18, 0), listOf(travel), desc = "Bus")
+    private val gym = moment(3, "Gym", at(2026, 11, 20, 7, 0), at(2026, 11, 20, 8, 10), listOf(work))
+    private val study = moment(4, "Study", at(2026, 11, 28, 22, 0), null) // still running
+    private val all = listOf(reachedHome, startedJourney, gym, study)
+
+    private fun List<LogItem>.run(f: LogFilter) = applyFilter(f, now, zone, today).map { it.id }.toSet()
+
+    @Test fun `no filter returns everything`() = assertEquals(setOf(1L, 2, 3, 4), all.run(LogFilter()))
+
+    @Test fun `type filter separates moments and things`() {
+        assertEquals(setOf(3L, 4), all.run(LogFilter(type = TypeFilter.MOMENTS)))
+        assertEquals(setOf(1L, 2), all.run(LogFilter(type = TypeFilter.THINGS)))
+    }
+
+    @Test fun `tag filter matches any selected tag`() {
+        assertEquals(setOf(3L), all.run(LogFilter(tagIds = setOf(1))))
+        assertEquals(setOf(1L, 2, 3), all.run(LogFilter(tagIds = setOf(1, 2))))
+    }
+
+    @Test fun `search covers title description and tag name`() {
+        assertEquals(setOf(1L), all.run(LogFilter(query = "home")))
+        assertEquals(setOf(2L), all.run(LogFilter(query = "bus")))
+        assertEquals(setOf(1L, 2), all.run(LogFilter(query = "TRAVEL")))
+    }
+
+    @Test fun `today includes running moment that started days ago`() {
+        assertEquals(setOf(1L, 4), all.run(LogFilter(range = DateRangeFilter.Today)))
+    }
+
+    @Test fun `last 7 days and custom range`() {
+        assertEquals(setOf(1L, 2, 4), all.run(LogFilter(range = DateRangeFilter.Last7Days)))
+        val nov20 = LocalDate.of(2026, 11, 20)
+        assertEquals(setOf(3L), all.run(LogFilter(range = DateRangeFilter.Custom(nov20, nov20))))
+        // Reversed custom range is tolerated.
+        assertEquals(setOf(3L), all.run(LogFilter(range = DateRangeFilter.Custom(nov20, nov20.minusDays(1)))))
+    }
+
+    @Test fun `hasFilters ignores search text`() {
+        assertFalse(LogFilter(query = "x").hasFilters)
+        assertTrue(LogFilter(query = "x").isActive)
+        assertTrue(LogFilter(type = TypeFilter.THINGS).hasFilters)
+    }
+
+    @Test fun `things are never connected - each is its own entry`() {
+        val sections = all.groupByDay(zone)
+        assertEquals(listOf(today, today.minusDays(1), LocalDate.of(2026, 11, 28), LocalDate.of(2026, 11, 20)), sections.map { it.date })
+        assertTrue(sections.all { s -> s.items.all { it.type == LogType.MOMENT || it.end == null } })
+    }
+
+    @Test fun `durations`() {
+        assertEquals(Duration.ofMinutes(70), gym.duration(now))
+        assertEquals(Duration.ofHours(63), study.duration(now))
+        assertTrue(study.isRunning)
+        assertNull(reachedHome.duration(now))
+        assertEquals("1h 10m", Formatters.duration(Duration.ofMinutes(70)))
+        assertEquals("45m", Formatters.duration(Duration.ofMinutes(45)))
+        assertEquals("2d 15h", Formatters.duration(Duration.ofHours(63)))
+        assertEquals("<1m", Formatters.duration(Duration.ofSeconds(20)))
+        assertEquals("0:23:05", Formatters.stopwatch(Duration.ofSeconds(23 * 60 + 5)))
+    }
+
+    @Test fun `day labels`() {
+        assertEquals("Today", Formatters.dayLabel(today, today))
+        assertEquals("Yesterday", Formatters.dayLabel(today.minusDays(1), today))
+    }
+
+    @Test fun `draft validation`() {
+        val a = at(2026, 12, 1, 10, 0)
+        val b = at(2026, 12, 1, 9, 0)
+        assertEquals("Title is required", LogDraft(type = LogType.THING, title = "  ", description = null, start = a, end = null, tagIds = emptySet()).validate())
+        assertEquals("End (B) must be after start (A)", LogDraft(type = LogType.MOMENT, title = "x", description = null, start = a, end = b, tagIds = emptySet()).validate())
+        assertNull(LogDraft(type = LogType.MOMENT, title = "x", description = null, start = a, end = null, tagIds = emptySet()).validate())
+        // A thing never keeps an end time.
+        val n = LogDraft(type = LogType.THING, title = " x ", description = " ", start = b, end = a, tagIds = emptySet()).normalized()
+        assertNull(n.end); assertNull(n.description); assertEquals("x", n.title)
+    }
+
+    @Test fun `csv export escapes and orders by time`() {
+        val csv = CsvExporter.toCsv(listOf(reachedHome, gym.copy(title = "Gym, \"leg day\"")), zone).lines()
+        assertEquals(CsvExporter.header.joinToString(","), csv[0])
+        assertTrue(csv[1].startsWith("moment,\"Gym, \"\"leg day\"\"\",,2026-11-20T07:00:00+05:30,2026-11-20T08:10:00+05:30,70,Work"))
+        assertTrue(csv[2].startsWith("thing,Reached home,,2026-12-01T09:00:00+05:30,,,Travel"))
+    }
+
+    @Test fun `identicon is deterministic, mirrored and never empty`() {
+        repeat(200) { seed ->
+            val a = Identicon.from(seed.toLong())
+            assertEquals(a, Identicon.from(seed.toLong()))
+            assertTrue(a.hue in 0f..360f)
+            assertTrue(a.cells.any { it })
+            for (r in 0 until 5) for (c in 0 until 5) assertEquals(a.isFilled(r, c), a.isFilled(r, 4 - c))
+        }
+        assertFalse(Identicon.from(1) == Identicon.from(2))
+    }
+}
