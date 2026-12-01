@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,14 +58,17 @@ fun LogCard(
     val running = item.isRunning
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (running) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TypeBadge(item)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -118,12 +122,12 @@ private fun TypeBadge(item: LogItem) {
     Surface(
         shape = CircleShape,
         color = if (item.isMoment) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.size(40.dp).semantics { contentDescription = label },
+        modifier = Modifier.size(44.dp).semantics { contentDescription = label },
     ) {
         Icon(
             icon,
             contentDescription = null,
-            modifier = Modifier.padding(9.dp),
+            modifier = Modifier.padding(10.dp),
             tint = if (item.isMoment) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }

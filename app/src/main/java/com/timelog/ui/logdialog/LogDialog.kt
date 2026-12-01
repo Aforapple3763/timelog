@@ -1,5 +1,6 @@
 package com.timelog.ui.logdialog
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -122,6 +123,7 @@ fun LogDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 680.dp)
+                .animateContentSize()
                 .imePadding()
                 .testTag("log_dialog"),
         ) {

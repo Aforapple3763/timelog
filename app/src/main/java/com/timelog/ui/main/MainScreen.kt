@@ -1,6 +1,7 @@
 package com.timelog.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
@@ -25,7 +29,6 @@ import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
@@ -37,12 +40,11 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +52,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -174,8 +177,14 @@ fun MainContent(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd, modifier = Modifier.testTag("add_log")) {
-                Icon(Icons.Filled.Add, contentDescription = "New log")
+            FloatingActionButton(
+                onClick = onAdd,
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(64.dp).testTag("add_log"),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "New log", modifier = Modifier.size(28.dp))
             }
         },
         floatingActionButtonPosition = FabPosition.Center,
@@ -213,44 +222,90 @@ private fun TopBar(
     avatarSeed: Long?,
     onSettingsClick: () -> Unit,
 ) {
+    // Search pill, filter circle, and avatar circle all share the exact same 48.dp height.
+    val controlSize = 48.dp
     Row(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f).testTag("search"),
-            placeholder = { Text("Search logs") },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Outlined.Close, "Clear search") }
+        Surface(
+            modifier = Modifier.weight(1f).height(controlSize),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(start = 16.dp, end = if (query.isNotEmpty()) 4.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            "Search logs",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth().testTag("search"),
+                    )
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(50),
-            colors = TextFieldDefaults.colors(
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        )
-        IconButton(onClick = onFilterClick, modifier = Modifier.testTag("filter")) {
-            BadgedBox(badge = { if (hasFilters) Badge() }) {
-                Icon(Icons.Outlined.FilterList, contentDescription = "Filter")
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Close, "Clear search", modifier = Modifier.size(20.dp))
+                    }
+                }
             }
         }
-        IconButton(
-            onClick = onSettingsClick,
-            modifier = Modifier.semantics { contentDescription = "Settings" }.testTag("settings"),
+
+        Box(Modifier.size(controlSize)) {
+            Surface(
+                onClick = onFilterClick,
+                shape = CircleShape,
+                color = if (hasFilters) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxSize().testTag("filter"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.FilterList,
+                        contentDescription = "Filter",
+                        modifier = Modifier.size(22.dp),
+                        tint = if (hasFilters) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            if (hasFilters) {
+                Badge(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
+            }
+        }
+
+        Box(
+            Modifier
+                .size(controlSize)
+                .clip(CircleShape)
+                .clickable(onClick = onSettingsClick)
+                .semantics { contentDescription = "Settings" }
+                .testTag("settings"),
+            contentAlignment = Alignment.Center,
         ) {
-            IdenticonAvatar(avatarSeed, size = 34.dp)
+            IdenticonAvatar(avatarSeed, size = controlSize)
         }
     }
 }
@@ -298,8 +353,8 @@ private fun LogList(
     val today = LocalDate.now()
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("log_list"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         state.sections.forEach { section ->
             item(key = "day-${section.date}", contentType = "header") {
