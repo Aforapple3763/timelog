@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Mark GPS hardware optional so Wi-Fi tablets (e.g. Galaxy Tab) and Chromebooks can install TimeLog. -->
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+
     <application
         android:name=".TimeLogApplication"
         android:allowBackup="false"

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +78,8 @@ import com.timelog.ui.theme.TagPalette
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
+
+private const val PRIVACY_POLICY_URL = "https://aforapple3763.github.io/timelog/privacy.html"
 
 /** Material 3 Expressive ModalBottomSheet for Settings: avatar, tags, places, theme & CSV export. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,8 +108,10 @@ fun SettingsDialog(
 ) {
     var editingTag by remember { mutableStateOf<Tag?>(null) }
     var editingPlace by remember { mutableStateOf<SavedPlace?>(null) }
+    var showBgDisclosure by remember { mutableStateOf(false) }
     var locGranted by remember(hasLocationPermission) { mutableStateOf(hasLocationPermission) }
     var bgGranted by remember(hasBackgroundLocation) { mutableStateOf(hasBackgroundLocation) }
+    val uriHandler = LocalUriHandler.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -269,7 +276,7 @@ fun SettingsDialog(
                                 },
                             ) { Text("Enable GPS") }
                         } else if (!bgGranted) {
-                            TextButton(onClick = { bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) {
+                            TextButton(onClick = { showBgDisclosure = true }) {
                                 Text("Always allow")
                             }
                         }
@@ -293,8 +300,8 @@ fun SettingsDialog(
                     }
                 }
 
-                // Data card
-                SettingsCard(title = "Data") {
+                // Data & Privacy card
+                SettingsCard(title = "Data & Privacy") {
                     OutlinedButton(
                         onClick = { exportLauncher.launch("timelog-${LocalDate.now()}.csv") },
                         enabled = logCount > 0,
@@ -304,16 +311,54 @@ fun SettingsDialog(
                         Spacer(Modifier.width(8.dp))
                         Text(if (logCount == 1) "Export 1 log as CSV" else "Export $logCount logs as CSV")
                     }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.PrivacyTip, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Privacy Policy", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Icon(Icons.Outlined.OpenInNew, "Open privacy policy", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
                 }
 
                 Text(
-                    "TimeLog 1.2.1 · Material 3 Expressive",
+                    "TimeLog 1.2.2 · Offline-only",
                     style = MonoTimeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
+    }
+
+    if (showBgDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showBgDisclosure = false },
+            title = { Text("Background location") },
+            text = {
+                Text(
+                    "TimeLog uses location in the background only to trigger arrival and departure reminders for your saved Places — even when the app is closed or not in use.\n\n" +
+                        "Your location stays strictly on this device. TimeLog has no internet permission and never shares or uploads your data.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBgDisclosure = false
+                        bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    },
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBgDisclosure = false }) { Text("Not now") }
+            },
+        )
     }
 
     editingTag?.let { tag ->

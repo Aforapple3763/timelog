@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TimeLog — Offline Time &amp; Moment Logger for Android</title>
+  <link rel="icon" type="image/png" href="assets/icon-512.png" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f4f6fa;
+      --border: #e2e6ee;
+      --fg: #181b22;
+      --muted: #555b68;
+      --accent: #d93025;
+      --btn-bg: #181b22;
+      --btn-fg: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12151c;
+        --surface: #1b202b;
+        --border: #2a3140;
+        --fg: #eef1f6;
+        --muted: #a4adbe;
+        --accent: #ff5c52;
+        --btn-bg: #eef1f6;
+        --btn-fg: #12151c;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 48px 24px 72px; }
+    .hero { text-align: center; max-width: 680px; margin: 0 auto 40px; }
+    .icon { width: 84px; height: 84px; border-radius: 22px; border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,0.08); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 600; color: var(--accent);
+      margin-top: 18px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    h1 { font-size: clamp(2.1rem, 5vw, 3rem); margin: 14px 0 12px; letter-spacing: -0.03em; line-height: 1.1; }
+    .sub { color: var(--muted); font-size: 1.08rem; margin: 0 0 26px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 12px 22px; border-radius: 12px; font-weight: 600; text-decoration: none;
+      transition: opacity 0.15s ease;
+    }
+    .btn:hover { opacity: 0.88; }
+    .btn-primary { background: var(--btn-bg); color: var(--btn-fg); }
+    .btn-secondary { background: var(--surface); color: var(--fg); border: 1px solid var(--border); }
+    .showcase { width: 100%; border-radius: 20px; border: 1px solid var(--border); margin: 36px 0; display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+    .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+    footer {
+      margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+      font-size: 0.9rem; color: var(--muted);
+    }
+    footer a { color: var(--fg); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <img class="icon" src="assets/icon-512.png" alt="TimeLog app icon" />
+      <div><span class="pill"><span class="dot"></span> 100% Offline · Zero Internet Permission</span></div>
+      <h1>Sessions (A → B) &amp; Moments, in two taps.</h1>
+      <p class="sub">
+        Track timed Sessions with a live stopwatch or stamp standalone Moments like <em>"Reached home"</em> — private, fast, Material 3 Expressive, and free on Android 10+.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/Aforapple3763/timelog/releases/latest">Download APK (GitHub)</a>
+        <a class="btn btn-secondary" href="https://github.com/Aforapple3763/timelog">View Source on GitHub</a>
+      </div>
+    </section>
+
+    <img class="showcase" src="assets/screenshots-showcase.png" alt="TimeLog Android screenshots showcase" />
+
+    <section class="grid">
+      <div class="card">
+        <h3>Timed Sessions (A → B)</h3>
+        <p>Start a live timer for Deep work, Study, or Running — stop it from the timeline or Home Screen Widget, with zero background battery drain.</p>
+      </div>
+      <div class="card">
+        <h3>1-Tap Moments</h3>
+        <p>Log independent timestamps like "Reached office", "Had coffee", or "Took meds" without forcing them into fake timers.</p>
+      </div>
+      <div class="card">
+        <h3>Practical Summary</h3>
+        <p>Instantly see where your time went by tag, average activity durations, and "when you last did it" with usual time of day.</p>
+      </div>
+      <div class="card">
+        <h3>Widget &amp; Quick Tile</h3>
+        <p>Light &amp; Dark Material You home screen widget + Android Quick Settings tile so logging takes two seconds from anywhere.</p>
+      </div>
+      <div class="card">
+        <h3>Zero Accounts, Zero Ads</h3>
+        <p>No sign-up walls, no subscriptions, and no network permissions. Export your complete history as clean CSV anytime.</p>
+      </div>
+      <div class="card">
+        <h3>Android 10+ Native</h3>
+        <p>Built with Kotlin, Jetpack Compose, Material 3 Expressive, dynamic Material You theming, and Room local storage.</p>
+      </div>
+    </section>
+
+    <footer>
+      <span>TimeLog · <code>dev.aforapple3763.timelog</code></span>
+      <span>
+        <a href="privacy.html">Privacy Policy</a> ·
+        <a href="https://github.com/Aforapple3763/timelog/releases">Releases</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>
