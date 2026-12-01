@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TimeLog — Offline Time &amp; Moment Logger for Android</title>
+  <title>TimeLog for Android</title>
   <link rel="icon" type="image/png" href="assets/icon-512.png" />
   <style>
     :root {
@@ -37,7 +37,7 @@
       line-height: 1.6;
     }
     .wrap { max-width: 960px; margin: 0 auto; padding: 48px 24px 72px; }
-    .hero { text-align: center; max-width: 680px; margin: 0 auto 40px; }
+    .hero { text-align: center; max-width: 640px; margin: 0 auto 40px; }
     .icon { width: 84px; height: 84px; border-radius: 22px; border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,0.08); }
     .pill {
       display: inline-flex; align-items: center; gap: 8px;
@@ -47,8 +47,8 @@
       margin-top: 18px;
     }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-    h1 { font-size: clamp(2.1rem, 5vw, 3rem); margin: 14px 0 12px; letter-spacing: -0.03em; line-height: 1.1; }
-    .sub { color: var(--muted); font-size: 1.08rem; margin: 0 0 26px; }
+    h1 { font-size: clamp(2rem, 5vw, 2.8rem); margin: 14px 0 12px; letter-spacing: -0.03em; line-height: 1.12; }
+    .sub { color: var(--muted); font-size: 1.05rem; margin: 0 0 26px; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center;
@@ -61,8 +61,8 @@
     .showcase { width: 100%; border-radius: 20px; border: 1px solid var(--border); margin: 36px 0; display: block; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
-    .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+    .card h3 { margin: 0 0 8px; font-size: 1.02rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.93rem; }
     footer {
       margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border);
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
@@ -75,44 +75,44 @@
 <body>
   <div class="wrap">
     <section class="hero">
-      <img class="icon" src="assets/icon-512.png" alt="TimeLog app icon" />
-      <div><span class="pill"><span class="dot"></span> 100% Offline · Zero Internet Permission</span></div>
-      <h1>Sessions (A → B) &amp; Moments, in two taps.</h1>
+      <img class="icon" src="assets/icon-512.png" alt="TimeLog icon" />
+      <div><span class="pill"><span class="dot"></span> Offline Android app · No internet permission</span></div>
+      <h1>Log timed Sessions and quick Moments.</h1>
       <p class="sub">
-        Track timed Sessions with a live stopwatch or stamp standalone Moments like <em>"Reached home"</em> — private, fast, Material 3 Expressive, and free on Android 10+.
+        Time what you are doing from start to finish, or save a single timestamp like "Reached home" or "Took meds". Free, local, Android 10+.
       </p>
       <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/Aforapple3763/timelog/releases/latest">Download APK (GitHub)</a>
-        <a class="btn btn-secondary" href="https://github.com/Aforapple3763/timelog">View Source on GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/Aforapple3763/timelog/releases/latest">Download APK</a>
+        <a class="btn btn-secondary" href="https://github.com/Aforapple3763/timelog">GitHub</a>
       </div>
     </section>
 
-    <img class="showcase" src="assets/screenshots-showcase.png" alt="TimeLog Android screenshots showcase" />
+    <img class="showcase" src="assets/screenshots-showcase.png" alt="TimeLog screenshots" />
 
     <section class="grid">
       <div class="card">
-        <h3>Timed Sessions (A → B)</h3>
-        <p>Start a live timer for Deep work, Study, or Running — stop it from the timeline or Home Screen Widget, with zero background battery drain.</p>
+        <h3>Sessions</h3>
+        <p>Start a live timer for studying, work, or workouts and tap Stop when finished, or enter past times manually.</p>
       </div>
       <div class="card">
-        <h3>1-Tap Moments</h3>
-        <p>Log independent timestamps like "Reached office", "Had coffee", or "Took meds" without forcing them into fake timers.</p>
+        <h3>Moments</h3>
+        <p>Save one-off timestamps like "Left home" or "Had coffee" in one tap without running a timer.</p>
       </div>
       <div class="card">
-        <h3>Practical Summary</h3>
-        <p>Instantly see where your time went by tag, average activity durations, and "when you last did it" with usual time of day.</p>
+        <h3>Summary</h3>
+        <p>See total hours by tag, average duration per activity, and how long ago you last logged a Moment.</p>
       </div>
       <div class="card">
-        <h3>Widget &amp; Quick Tile</h3>
-        <p>Light &amp; Dark Material You home screen widget + Android Quick Settings tile so logging takes two seconds from anywhere.</p>
+        <h3>Home Widget &amp; Quick Tile</h3>
+        <p>Start, stop, or log straight from your home screen or the Android quick settings shade.</p>
       </div>
       <div class="card">
-        <h3>Zero Accounts, Zero Ads</h3>
-        <p>No sign-up walls, no subscriptions, and no network permissions. Export your complete history as clean CSV anytime.</p>
+        <h3>No accounts or ads</h3>
+        <p>Everything stays on your phone in local storage. Export a CSV file whenever you want.</p>
       </div>
       <div class="card">
-        <h3>Android 10+ Native</h3>
-        <p>Built with Kotlin, Jetpack Compose, Material 3 Expressive, dynamic Material You theming, and Room local storage.</p>
+        <h3>Light &amp; Dark themes</h3>
+        <p>Follows your phone's theme and dynamic colors, built natively for Android 10 and up.</p>
       </div>
     </section>
 

@@ -1,71 +1,52 @@
 <p align="center">
-  <img src="docs/assets/feature-graphic.png" alt="TimeLog — Sessions & Moments, 100% Offline" width="100%" />
+  <img src="docs/assets/feature-graphic.png" alt="TimeLog" width="100%" />
 </p>
 
-<h1 align="center">TimeLog</h1>
+# TimeLog
+
+Offline time and moment tracker for Android 10+. No accounts, no ads, and no internet permission.
+
+[Download APK](https://github.com/Aforapple3763/timelog/releases/latest) · [Website](https://aforapple3763.github.io/timelog/) · [Privacy Policy](https://aforapple3763.github.io/timelog/privacy.html)
 
 <p align="center">
-  <strong>Minimal, 100% offline Android time &amp; moment logger.</strong><br/>
-  Track timed <strong>Sessions (A → B)</strong> and 1-tap <strong>Moments</strong> — zero accounts, zero ads, zero <code>INTERNET</code> permission.
+  <img src="docs/assets/screenshots-showcase.png" alt="TimeLog screenshots" width="100%" />
 </p>
 
-<p align="center">
-  <a href="https://github.com/Aforapple3763/timelog/releases/latest"><strong>Download Latest APK</strong></a> ·
-  <a href="https://aforapple3763.github.io/timelog/">Website</a> ·
-  <a href="https://aforapple3763.github.io/timelog/privacy.html">Privacy Policy</a>
-</p>
+## What it does
 
----
+TimeLog splits entries into two types:
 
-<p align="center">
-  <img src="docs/assets/screenshots-showcase.png" alt="TimeLog Screenshots Showcase" width="100%" />
-</p>
+- **Sessions (start to end):** Run a live timer while working, studying, or exercising and tap Stop when you finish, or enter past start/end times manually. Timers just store the start timestamp, so there is no background service draining battery.
+- **Moments (single timestamp):** Quick standalone notes like "Reached home", "Started commute", "Took meds", or "Had coffee" without starting a timer.
 
-## Why TimeLog?
+Everything else stays simple:
 
-Most time trackers are built like corporate timesheets (mandatory logins, client workspaces, monthly subscriptions) and only handle timers. Meanwhile, "when did I last do X?" trackers can't run a real stopwatch.
-
-**TimeLog bridges both in one 2-tap timeline — strictly on your device:**
-
-- **Sessions (A → B):** Start a live timer for *Deep work*, *Study session*, or *Morning run* and tap **Stop** from the app or Home Screen Widget — or log past durations anytime. Uses timestamp math (`endTime = null`) for **zero background battery drain**.
-- **Moments (Single Point):** Stamp standalone everyday instants like *"Reached home"*, *"Started commute"*, *"Had coffee"*, or *"Took medication"* in one tap.
-- **Practical Summary:** No vanity charts — immediately see **where your time went** by tag (+ delta vs. previous period), **how long activities usually take** (`avg / min / max`), and **when you last did it** (recency + usual time of day + 4-week calendar).
-- **Home Screen Widget & Quick Settings Tile:** Light & Dark Material You widget with 1-tap Stop / `+ Session` / `+ Moment` / repeat check-in, plus an Android Quick Settings tile.
-- **Optional Saved Places (On-Device Geofences):** Quiet arrival/departure quick-log prompt when reaching saved places — processed strictly on-device.
-- **Search, Filters & Clean CSV Export:** Filter by keyword, tags, date range, Sessions, or Moments; export formula-safe CSV anytime via Android's Storage Access Framework.
-- **Verifiably Offline:** Zero `INTERNET` permission, zero analytics, zero ads, and cloud backup/extraction disabled for your private database.
+- **Summary:** Total time over 7 days, 30 days, or all time, broken down by tag, average duration per activity, and when you last logged each Moment.
+- **Widget & Quick Settings Tile:** Start a Session, stop a running one, or repeat your last Moment from your home screen or quick settings shade.
+- **Search, tags & CSV export:** Filter by text, tags, type, or date, and export your logs to CSV anytime.
+- **Saved Places (optional):** Local on-device geofence reminders to log when you arrive at or leave a place.
+- **Offline:** The app does not ask for `INTERNET` permission. All data stays in a local SQLite database on your phone.
 
 ## Install
 
-### Option 1 — GitHub Releases (Direct APK / Obtainium)
-1. Grab the latest signed `TimeLog-v*-release.apk` from [**GitHub Releases**](https://github.com/Aforapple3763/timelog/releases/latest) *(Android 10 / API 29+)*.
-2. **Auto-updates with [Obtainium](https://obtainium.imranr.dev/):** Paste `https://github.com/Aforapple3763/timelog` into Obtainium to receive automatic update alerts for new releases.
+- **GitHub Releases:** Download `TimeLog-v*-release.apk` from [Releases](https://github.com/Aforapple3763/timelog/releases/latest). Works with [Obtainium](https://obtainium.imranr.dev/) for automatic updates (`https://github.com/Aforapple3763/timelog`).
+- **Samsung Galaxy Store:** Search for **TimeLog**.
 
-### Option 2 — Samsung Galaxy Store
-Search **TimeLog** on Samsung Galaxy Store *(free, no Google Play account required)*.
+## Build from source
 
-## Tech Stack
-
-- **Language & UI:** Kotlin 2.2 · Jetpack Compose · Material 3 Expressive (`MaterialExpressiveTheme`, dynamic Material You colors, `Google Sans Flex` & `Google Sans Code`)
-- **Storage & DI:** Room SQLite (with migrations) · DataStore Preferences · Hilt
-- **Security:** OWASP MASVS v2 audited · non-exported IPC action receivers · CSV formula-injection neutralization · R8 minification & resource shrinking (~5.6 MB release APK) · 16 KB page-size aligned
-- **Compatibility:** Android 10 (API 29) → Android 15 (API 35)
-
-## Build From Source
-
-Requires JDK 17 and Android SDK (API 35).
+Needs JDK 17 and Android SDK 35.
 
 ```bash
-# Run unit tests + Android Lint
 ./gradlew :app:testDebugUnitTest :app:lintDebug
-
-# Build debug APK
 ./gradlew :app:assembleDebug
+```
 
-# Build signed release APK & AAB (requires untracked keystore.properties — see keystore.properties.example)
+To build a signed release APK/AAB, copy `keystore.properties.example` to `keystore.properties` (gitignored), fill in your keystore paths/passwords, and run:
+
+```bash
 ./gradlew :app:assembleRelease :app:bundleRelease
 ```
 
 ## Privacy
 
-TimeLog has **no internet permission** and collects **zero user data**. Read the full [Privacy Policy](https://aforapple3763.github.io/timelog/privacy.html).
+TimeLog has no internet permission and collects nothing. See [privacy.html](https://aforapple3763.github.io/timelog/privacy.html).

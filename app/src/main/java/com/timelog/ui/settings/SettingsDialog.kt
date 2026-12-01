@@ -343,8 +343,8 @@ fun SettingsDialog(
             title = { Text("Background location") },
             text = {
                 Text(
-                    "TimeLog uses location in the background only to trigger arrival and departure reminders for your saved Places — even when the app is closed or not in use.\n\n" +
-                        "Your location stays strictly on this device. TimeLog has no internet permission and never shares or uploads your data.",
+                    "TimeLog uses background location only to send arrival and departure reminders for your saved Places, even when the app is closed.\n\n" +
+                        "Your location stays on this device. TimeLog has no internet permission and never sends your data anywhere.",
                 )
             },
             confirmButton = {
