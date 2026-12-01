@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Optional: only requested when user sets up saved Places / Geofences -->
+    <!-- Optional: only requested when user sets up saved Places / Geofences. Zero network permissions. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
@@ -10,7 +10,10 @@
 
     <application
         android:name=".TimeLogApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -30,7 +33,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Home Screen Widget -->
+        <!-- Home Screen Widget (exported only for system APPWIDGET_UPDATE; actions stay internal) -->
         <receiver
             android:name=".system.TimeLogWidgetProvider"
             android:exported="true">
@@ -41,8 +44,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/timelog_widget_info" />
         </receiver>
+        <receiver
+            android:name=".system.WidgetActionReceiver"
+            android:exported="false" />
 
-        <!-- Android Quick Settings Tile -->
+        <!-- Android Quick Settings Tile (protected by signature-level BIND_QUICK_SETTINGS_TILE) -->
         <service
             android:name=".system.TimeLogTileService"
             android:exported="true"

@@ -23,7 +23,7 @@ All data stays strictly on the device: Room/SQLite (v2 with `MIGRATION_1_2`) for
 
 ## Tech
 
-Kotlin 2.2, Jetpack Compose (`compose-bom 2025.10.01`), **Material 3 Expressive (`1.5.0-alpha18`)** with `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `MaterialShapes`, `FloatingActionButtonMenu`, `ButtonGroup`/`ToggleButton`, `LinearWavyProgressIndicator`, and `ModalBottomSheet`, bundled **Google Sans Flex** + **Google Sans Code** variable fonts (OFL), MVVM, Hilt, Room 2.8, DataStore, Play Services Location, coroutines & Flow. Min SDK 26, target SDK 35.
+Kotlin 2.2, Jetpack Compose (`compose-bom 2025.10.01`), **Material 3 Expressive (`1.5.0-alpha18`)** with `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `MaterialShapes`, `FloatingActionButtonMenu`, `ButtonGroup`/`ToggleButton`, `LinearWavyProgressIndicator`, and `ModalBottomSheet`, bundled **Google Sans Flex** + **Google Sans Code** variable fonts (OFL), MVVM, Hilt, Room 2.8, DataStore, Play Services Location, coroutines & Flow. Min SDK 29 (Android 10+), target SDK 35 (Android 15).
 
 ```
 app/src/main/java/com/timelog/

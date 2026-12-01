@@ -114,6 +114,19 @@ class DomainTest {
         assertTrue(csv[2].startsWith("moment,Reached home,,2026-12-01T09:00:00+05:30,,,Travel"))
     }
 
+    @Test fun `csv export neutralizes formula injection`() {
+        val malicious = thing(9, "=CMD|'/C calc'!A0", at(2026, 12, 1, 9, 0), desc = "+SUM(A1:A2)")
+        val csv = CsvExporter.toCsv(listOf(malicious), zone).lines()
+        assertTrue(csv[1].startsWith("moment,'=CMD|'/C calc'!A0,'+SUM(A1:A2),"))
+    }
+
+    @Test fun `place validation rejects NaN and oversized inputs`() {
+        val nan = SavedPlace(name = "Home", latitude = Double.NaN, longitude = 78.0, enterTitle = "Reached home", exitTitle = null)
+        assertEquals("Latitude must be between -90 and 90", nan.validate())
+        val longTitle = LogDraft(type = LogType.THING, title = "a".repeat(200), description = null, start = now, end = null, tagIds = emptySet())
+        assertTrue(longTitle.validate()!!.contains("too long"))
+    }
+
     @Test fun `identicon is deterministic, mirrored and never empty`() {
         repeat(200) { seed ->
             val a = Identicon.from(seed.toLong())

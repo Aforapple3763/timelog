@@ -1,1 +1,6 @@
-# Room, Hilt and Compose ship their own consumer rules; nothing extra needed.
+# Strip any debug logging in release builds (defense-in-depth).
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

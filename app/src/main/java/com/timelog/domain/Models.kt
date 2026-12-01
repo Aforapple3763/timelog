@@ -19,11 +19,18 @@ data class SavedPlace(
 ) {
     fun validate(): String? = when {
         name.isBlank() -> "Place name is required"
+        name.length > MAX_NAME_LENGTH -> "Place name is too long"
         enterTitle.isBlank() -> "Arrival log title is required"
-        latitude !in -90.0..90.0 -> "Latitude must be between -90 and 90"
-        longitude !in -180.0..180.0 -> "Longitude must be between -180 and 180"
-        radiusMeters !in 50f..2000f -> "Radius must be between 50m and 2000m"
+        enterTitle.length > LogDraft.MAX_TITLE_LENGTH -> "Arrival title is too long"
+        (exitTitle?.length ?: 0) > LogDraft.MAX_TITLE_LENGTH -> "Departure title is too long"
+        !latitude.isFinite() || latitude !in -90.0..90.0 -> "Latitude must be between -90 and 90"
+        !longitude.isFinite() || longitude !in -180.0..180.0 -> "Longitude must be between -180 and 180"
+        !radiusMeters.isFinite() || radiusMeters !in 50f..2000f -> "Radius must be between 50m and 2000m"
         else -> null
+    }
+
+    companion object {
+        const val MAX_NAME_LENGTH = 80
     }
 }
 
@@ -62,13 +69,20 @@ data class LogDraft(
     /** Returns an error message, or null when the draft can be saved. */
     fun validate(): String? = when {
         title.isBlank() -> "Title is required"
+        title.length > MAX_TITLE_LENGTH -> "Title is too long (max $MAX_TITLE_LENGTH chars)"
+        (description?.length ?: 0) > MAX_DESCRIPTION_LENGTH -> "Description is too long"
         type == LogType.MOMENT && end != null && end.isBefore(start) -> "End (B) must be after start (A)"
         else -> null
     }
 
     fun normalized(): LogDraft = copy(
-        title = title.trim(),
-        description = description?.trim()?.ifEmpty { null },
+        title = title.trim().take(MAX_TITLE_LENGTH),
+        description = description?.trim()?.take(MAX_DESCRIPTION_LENGTH)?.ifEmpty { null },
         end = if (type == LogType.THING) null else end,
     )
+
+    companion object {
+        const val MAX_TITLE_LENGTH = 160
+        const val MAX_DESCRIPTION_LENGTH = 2000
+    }
 }

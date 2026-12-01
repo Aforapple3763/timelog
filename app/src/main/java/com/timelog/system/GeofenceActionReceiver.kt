@@ -18,7 +18,11 @@ import kotlinx.coroutines.withContext
 class GeofenceActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_LOG_THING) return
-        val title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: return
+        val title = intent.getStringExtra(EXTRA_TITLE)
+            ?.replace(Regex("[\\p{Cntrl}]"), "")
+            ?.trim()
+            ?.take(LogDraft.MAX_TITLE_LENGTH)
+            ?.takeIf { it.isNotBlank() } ?: return
         val tagId = intent.getLongExtra(EXTRA_TAG_ID, -1L).takeIf { it > 0L }
         val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
 

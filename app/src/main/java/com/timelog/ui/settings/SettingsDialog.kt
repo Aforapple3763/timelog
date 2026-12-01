@@ -268,7 +268,7 @@ fun SettingsDialog(
                                     permLauncher.launch(perms)
                                 },
                             ) { Text("Enable GPS") }
-                        } else if (!bgGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        } else if (!bgGranted) {
                             TextButton(onClick = { bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) {
                                 Text("Always allow")
                             }
@@ -307,7 +307,7 @@ fun SettingsDialog(
                 }
 
                 Text(
-                    "TimeLog 1.2.0 · Material 3 Expressive",
+                    "TimeLog 1.2.1 · Material 3 Expressive",
                     style = MonoTimeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

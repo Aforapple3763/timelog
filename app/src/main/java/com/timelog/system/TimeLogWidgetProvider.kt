@@ -8,26 +8,24 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
-import android.widget.Toast
 import com.timelog.MainActivity
 import com.timelog.R
 import com.timelog.data.db.LogType
 import com.timelog.domain.Formatters
-import com.timelog.domain.LogDraft
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Resizable home-screen widget showing today's summary, live running Moment (with 1-tap Stop),
- * and quick-log buttons (+ Moment, + Thing, and 1-tap repeat Thing).
+ * Resizable home-screen widget showing today's summary, active Session (with 1-tap Stop),
+ * and quick-log buttons (+ Session, + Moment, and 1-tap repeat Moment).
+ * Interactive broadcast actions are routed to the non-exported [WidgetActionReceiver].
  */
 class TimeLogWidgetProvider : AppWidgetProvider() {
 
@@ -42,59 +40,9 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_STOP_RUNNING -> {
-                val id = intent.getLongExtra(EXTRA_LOG_ID, 0L)
-                if (id == 0L) return
-                val pending = goAsync()
-                scope.launch {
-                    try {
-                        val ep = entryPoint(context)
-                        val running = ep.logDao().getById(id)
-                        if (running != null && running.log.endTime == null) {
-                            val end = maxOf(ep.clock().instant(), Instant.ofEpochMilli(running.log.startTime))
-                            ep.logRepository().stopMoment(id, end)
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "Stopped \"${running.log.title}\"", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    } finally {
-                        pending.finish()
-                    }
-                }
-            }
-            ACTION_QUICK_THING -> {
-                val pending = goAsync()
-                scope.launch {
-                    try {
-                        val ep = entryPoint(context)
-                        val title = ep.logDao().getMostRecentThingTitle()?.takeIf { it.isNotBlank() } ?: "Quick check-in"
-                        ep.logRepository().save(
-                            LogDraft(
-                                type = LogType.THING,
-                                title = title,
-                                description = null,
-                                start = ep.clock().instant(),
-                                end = null,
-                                tagIds = emptySet(),
-                            ),
-                        )
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(context, "Logged \"$title\"", Toast.LENGTH_SHORT).show()
-                        }
-                    } finally {
-                        pending.finish()
-                    }
-                }
-            }
-        }
-    }
-
     private suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
         if (ids.isEmpty()) return
-        val ep = entryPoint(context)
+        val ep = EntryPointAccessors.fromApplication(context.applicationContext, SystemEntryPoint::class.java)
         val dao = ep.logDao()
         val now = ep.clock().instant()
         val zone = ZoneId.systemDefault()
@@ -123,9 +71,9 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_status_title, "● ${running.title}")
             views.setTextViewText(R.id.widget_status_sub, "Running since $startStr")
             views.setViewVisibility(R.id.widget_btn_stop, View.VISIBLE)
-            val stopIntent = Intent(context, TimeLogWidgetProvider::class.java).apply {
-                action = ACTION_STOP_RUNNING
-                putExtra(EXTRA_LOG_ID, running.id)
+            val stopIntent = Intent(context, WidgetActionReceiver::class.java).apply {
+                action = WidgetActionReceiver.ACTION_STOP_RUNNING
+                putExtra(WidgetActionReceiver.EXTRA_LOG_ID, running.id)
             }
             views.setOnClickPendingIntent(
                 R.id.widget_btn_stop,
@@ -144,7 +92,6 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        // Open app on header/status tap
         val openAppPi = PendingIntent.getActivity(
             context,
             100,
@@ -154,7 +101,6 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_header, openAppPi)
         views.setOnClickPendingIntent(R.id.widget_status_box, openAppPi)
 
-        // + Moment
         views.setOnClickPendingIntent(
             R.id.widget_btn_moment,
             PendingIntent.getActivity(
@@ -168,7 +114,6 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
             ),
         )
 
-        // + Thing
         views.setOnClickPendingIntent(
             R.id.widget_btn_thing,
             PendingIntent.getActivity(
@@ -182,13 +127,12 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
             ),
         )
 
-        // 1-tap quick Thing log
         views.setOnClickPendingIntent(
             R.id.widget_btn_quick,
             PendingIntent.getBroadcast(
                 context,
                 104,
-                Intent(context, TimeLogWidgetProvider::class.java).apply { action = ACTION_QUICK_THING },
+                Intent(context, WidgetActionReceiver::class.java).apply { action = WidgetActionReceiver.ACTION_QUICK_MOMENT },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )
@@ -197,13 +141,7 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val ACTION_STOP_RUNNING = "com.timelog.widget.STOP_RUNNING"
-        private const val ACTION_QUICK_THING = "com.timelog.widget.QUICK_THING"
-        private const val EXTRA_LOG_ID = "log_id"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-        private fun entryPoint(context: Context): SystemEntryPoint =
-            EntryPointAccessors.fromApplication(context.applicationContext, SystemEntryPoint::class.java)
 
         fun refreshAll(context: Context) {
             val appCtx = context.applicationContext

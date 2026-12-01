@@ -3,7 +3,6 @@ package com.timelog.system
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.timelog.R
@@ -69,15 +68,11 @@ class TimeLogTileService : TileService() {
             if (running != null) {
                 tile.state = Tile.STATE_ACTIVE
                 tile.label = running.title
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "Tap to stop"
-                }
+                tile.subtitle = "Tap to stop"
             } else {
                 tile.state = Tile.STATE_INACTIVE
                 tile.label = "TimeLog"
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "Start session"
-                }
+                tile.subtitle = "Start session"
             }
             tile.updateTile()
         }

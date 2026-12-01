@@ -62,7 +62,12 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val typeName = intent?.getStringExtra(DeepLinkExtras.OPEN_LOG_TYPE) ?: return
         val type = runCatching { LogType.valueOf(typeName) }.getOrNull() ?: return
+        // Sanitize untrusted extras from external callers: strip control chars & cap length; never auto-save.
         val prefillTitle = intent.getStringExtra(DeepLinkExtras.PREFILL_TITLE)
+            ?.replace(Regex("[\\p{Cntrl}]"), "")
+            ?.trim()
+            ?.take(com.timelog.domain.LogDraft.MAX_TITLE_LENGTH)
+            ?.ifEmpty { null }
         val prefillTagId = intent.getLongExtra(DeepLinkExtras.PREFILL_TAG_ID, -1L).takeIf { it > 0L }
         intent.removeExtra(DeepLinkExtras.OPEN_LOG_TYPE)
         intent.removeExtra(DeepLinkExtras.PREFILL_TITLE)

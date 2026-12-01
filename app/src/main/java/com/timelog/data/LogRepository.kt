@@ -95,14 +95,18 @@ class RoomLogRepository @Inject constructor(
     override suspend fun allLogs(): List<LogItem> = logDao.getAll().map { it.toDomain() }
 
     override suspend fun addTag(name: String, color: Int): Tag {
-        val clean = name.trim()
+        val clean = name.trim().take(48)
         require(clean.isNotEmpty()) { "Tag name is empty" }
         tagDao.findByName(clean)?.let { return it.toDomain() }
         val id = tagDao.insert(TagEntity(name = clean, color = color))
         return Tag(id, clean, color)
     }
 
-    override suspend fun updateTag(tag: Tag) = tagDao.update(TagEntity(tag.id, tag.name.trim(), tag.color))
+    override suspend fun updateTag(tag: Tag) {
+        val clean = tag.name.trim().take(48)
+        require(clean.isNotEmpty()) { "Tag name is empty" }
+        tagDao.update(TagEntity(tag.id, clean, tag.color))
+    }
 
     override suspend fun deleteTag(tag: Tag) = tagDao.delete(TagEntity(tag.id, tag.name, tag.color))
 }

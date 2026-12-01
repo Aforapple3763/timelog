@@ -16,21 +16,21 @@ fun List<LogItem>.groupByDay(zone: ZoneId = ZoneId.systemDefault()): List<DaySec
         .map { (date, items) -> DaySection(date, items) }
 
 object Formatters {
-    private val dayFormat = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
-    private val shortDayFormat = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    private val time24 = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-    private val time12 = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private fun dayFormat() = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
+    private fun shortDayFormat() = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+    private fun time24() = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+    private fun time12() = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
     fun dayLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String = when (date) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
-        else -> date.format(dayFormat)
+        else -> date.format(dayFormat())
     }
 
     fun time(instant: Instant, use24h: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
-        instant.atZone(zone).format(if (use24h) time24 else time12)
+        instant.atZone(zone).format(if (use24h) time24() else time12())
 
-    fun date(date: LocalDate): String = date.format(dayFormat)
+    fun date(date: LocalDate): String = date.format(dayFormat())
 
     /** Time, prefixed with a short date when it falls on a different day than [reference]. */
     fun timeRelativeTo(
@@ -41,7 +41,7 @@ object Formatters {
     ): String {
         val t = time(instant, use24h, zone)
         val d = instant.atZone(zone).toLocalDate()
-        return if (d == reference.atZone(zone).toLocalDate()) t else "${d.format(shortDayFormat)}, $t"
+        return if (d == reference.atZone(zone).toLocalDate()) t else "${d.format(shortDayFormat())}, $t"
     }
 
     /** "1h 10m", "45m", "2d 3h", "<1m". */
