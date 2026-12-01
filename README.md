@@ -2,8 +2,8 @@
 
 A minimalist native Android app built on **Material 3 Expressive (`material3 1.5.0-alpha18`)**, Kotlin, Jetpack Compose, **Google Sans Flex** + **Google Sans Code**, and 100% SVG/VectorDrawables for logging time offline:
 
-- **Moments**: spans from **point A** (start) to **point B** (end). Start one now and tap **Stop** later, or fill in both times afterwards.
-- **Things**: **single independent points** in time (like *"Reached home"* or *"Started the journey"*), never linked to another entry.
+- **Sessions**: spans from **point A** (start) to **point B** (end). Start one now and tap **Stop** later, or fill in both times afterwards.
+- **Moments**: **single independent points** in time (like *"Reached home"* or *"Started the journey"*), never linked to another entry.
 
 ## Features
 
@@ -11,11 +11,11 @@ A minimalist native Android app built on **Material 3 Expressive (`material3 1.5
 |---|---|
 | Unified top bar | 48 dp search pill, circular filter button (with active badge), and auto-generated identicon avatar opening Settings |
 | Summary strip | Compact 1-line summary (`Today · 5m · 4 logs   Summary ›`) opening the practical Summary sheet |
-| Practical Summary | Answers real questions: *Where your time went* (+ period comparison & tag bars), *How long activities take* (avg/min/max per Moment), *When you last did it* (recency & usual time per Thing), and a compact 4-week calendar |
-| History list | Material 3 Expressive segmented day groups (`24dp` outer / `6dp` inner corners), distinct `MaterialShapes` (`Cookie9Sided` stopwatch for Moments, `Clover4Leaf` milestone bookmark for Things), wavy live indicator on running Moments; tap to edit, swipe left to delete with Undo |
-| Log menu (`+`) | Material 3 Expressive `FloatingActionButtonMenu` (`+` → `×`) expanding to **Log Moment** and **Log Thing**, opening a `ModalBottomSheet` with Connected `ToggleButton`s |
-| Home Screen Widget | Resizable Material You widget with today's summary, 1-tap Stop for running Moments, `+ Moment`, `+ Thing`, and 1-tap Quick Thing logging |
-| Quick Settings Tile | Toggle a running Moment straight from Android's Quick Settings shade |
+| Practical Summary | Answers real questions: *Where your time went* (+ period comparison & tag bars), *How long activities take* (avg/min/max per Session), *When you last did it* (recency & usual time per Moment), and a compact 4-week calendar |
+| History list | Material 3 Expressive segmented day groups (`24dp` outer / `6dp` inner corners), distinct `MaterialShapes` (`Cookie9Sided` stopwatch for Sessions, `Clover4Leaf` milestone bookmark for Moments), wavy live indicator on running Sessions; tap to edit, swipe left to delete with Undo |
+| Log menu (`+`) | Material 3 Expressive `FloatingActionButtonMenu` (`+` → `×`) expanding to **Log Session** and **Log Moment**, opening a `ModalBottomSheet` with Connected `ToggleButton`s |
+| Home Screen Widget | Resizable Material You widget with today's summary, 1-tap Stop for running Sessions, `+ Session`, `+ Moment`, and 1-tap Quick Moment logging |
+| Quick Settings Tile | Toggle a running Session straight from Android's Quick Settings shade |
 | Places & Geofences | On-device geofences for saved places with quiet 1-tap *"Log now"* arrival/departure notifications |
 | Settings | Avatar regeneration, tag manager, saved places, Light/Dark/System theme, 12h/24h time, CSV export |
 

@@ -80,7 +80,7 @@
                 android:ellipsize="end"
                 android:fontFamily="monospace"
                 android:maxLines="1"
-                android:text="Start a Moment or tap a Thing"
+                android:text="Start a Session or tap a Moment"
                 android:textColor="@color/widget_muted"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -116,7 +116,7 @@
             android:background="@drawable/widget_btn_primary"
             android:fontFamily="monospace"
             android:gravity="center"
-            android:text="+ Moment"
+            android:text="+ Session"
             android:textColor="@color/widget_on_primary"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -130,7 +130,7 @@
             android:background="@drawable/widget_btn_tonal"
             android:fontFamily="monospace"
             android:gravity="center"
-            android:text="+ Thing"
+            android:text="+ Moment"
             android:textColor="@color/widget_on_tonal"
             android:textSize="11sp"
             android:textStyle="bold" />

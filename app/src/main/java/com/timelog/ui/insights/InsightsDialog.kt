@@ -125,7 +125,7 @@ fun InsightsDialog(
                     Text("Nothing to summarize yet", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Log a few Moments and Things to see how long activities take and when you last checked in.",
+                        "Log a few Sessions and Moments to see how long activities take and when you last checked in.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -193,9 +193,9 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot) {
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    val mLabel = if (snapshot.momentCount == 1) "1 moment" else "${snapshot.momentCount} moments"
-                    val tLabel = if (snapshot.thingCount == 1) "1 thing" else "${snapshot.thingCount} things"
-                    Text("$mLabel · $tLabel", style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val sLabel = if (snapshot.momentCount == 1) "1 session" else "${snapshot.momentCount} sessions"
+                    val mLabel = if (snapshot.thingCount == 1) "1 moment" else "${snapshot.thingCount} moments"
+                    Text("$sLabel · $mLabel", style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     snapshot.previousPeriodMomentMinutes?.let { prev ->
                         val delta = snapshot.totalMomentMinutes - prev
                         val deltaText = when {
@@ -409,10 +409,10 @@ private fun ConsistencyCard(
                             buildList {
                                 if (cell.momentCount > 0) {
                                     val dur = if (cell.momentMinutes > 0) " (${Formatters.duration(Duration.ofMinutes(cell.momentMinutes))})" else ""
-                                    add("${cell.momentCount} moment${if (cell.momentCount == 1) "" else "s"}$dur")
+                                    add("${cell.momentCount} session${if (cell.momentCount == 1) "" else "s"}$dur")
                                 }
                                 if (cell.thingCount > 0) {
-                                    add("${cell.thingCount} thing${if (cell.thingCount == 1) "" else "s"}")
+                                    add("${cell.thingCount} moment${if (cell.thingCount == 1) "" else "s"}")
                                 }
                             }.joinToString(" · ")
                         }

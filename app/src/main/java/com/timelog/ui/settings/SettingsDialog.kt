@@ -476,7 +476,7 @@ private fun PlaceEditDialog(
                 OutlinedTextField(
                     value = enterTitle,
                     onValueChange = { enterTitle = it },
-                    label = { Text("On arrival (Thing title)") },
+                    label = { Text("On arrival (Moment title)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

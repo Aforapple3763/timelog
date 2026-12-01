@@ -143,13 +143,13 @@ fun LogDialog(
                 IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Close") }
             }
 
-            // Material 3 Expressive Connected Toggle Group: Moments | Things
+            // Material 3 Expressive Connected Toggle Group: Sessions | Moments
             ExpressiveChoiceRow(
-                options = listOf(LogType.MOMENT to "Moments", LogType.THING to "Things"),
+                options = listOf(LogType.MOMENT to "Sessions", LogType.THING to "Moments"),
                 selected = type,
                 onSelect = { type = it },
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                itemTag = { if (it == LogType.MOMENT) "tab_moments" else "tab_things" },
+                itemTag = { if (it == LogType.MOMENT) "tab_sessions" else "tab_moments" },
             )
 
             Column(
@@ -163,7 +163,7 @@ fun LogDialog(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("Title") },
-                    placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Journey to office") },
+                    placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session") },
                     singleLine = true,
                     isError = showErrors && title.isBlank(),
                     supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
@@ -264,8 +264,9 @@ fun LogDialog(
                     Text(
                         when {
                             editing != null -> "Save"
-                            type == LogType.MOMENT && end == null -> "Start moment"
-                            else -> "Log it"
+                            type == LogType.MOMENT && end == null -> "Start session"
+                            type == LogType.MOMENT -> "Log session"
+                            else -> "Log moment"
                         },
                     )
                 }

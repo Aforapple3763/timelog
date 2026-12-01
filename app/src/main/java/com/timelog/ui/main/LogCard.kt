@@ -148,7 +148,7 @@ private fun TypeBadge(item: LogItem) {
     val isMoment = item.isMoment
     val badgeShape = if (isMoment) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Clover4Leaf.toShape()
     val resId = if (isMoment) R.drawable.ic_moment_span else R.drawable.ic_thing_point
-    val label = if (isMoment) "Moment" else "Thing"
+    val label = if (isMoment) "Session" else "Moment"
     Surface(
         shape = badgeShape,
         color = if (isMoment) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,

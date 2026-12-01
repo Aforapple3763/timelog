@@ -79,7 +79,7 @@ fun FilterDialog(
             ) {
                 Label("Type")
                 ExpressiveChoiceRow(
-                    options = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Moments", TypeFilter.THINGS to "Things"),
+                    options = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Sessions", TypeFilter.THINGS to "Moments"),
                     selected = type,
                     onSelect = { type = it },
                 )

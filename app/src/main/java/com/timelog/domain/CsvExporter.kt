@@ -13,7 +13,7 @@ object CsvExporter {
         appendLine(header.joinToString(","))
         items.sortedBy { it.start }.forEach { item ->
             val row = listOf(
-                item.type.name.lowercase(),
+                if (item.isMoment) "session" else "moment",
                 item.title,
                 item.description.orEmpty(),
                 item.start.format(zone),

@@ -135,12 +135,12 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_btn_stop, View.GONE)
             if (latest != null) {
                 val t = Formatters.time(Instant.ofEpochMilli(latest.startTime), true, zone)
-                val kind = if (latest.type == LogType.MOMENT) "Moment" else "Thing"
+                val kind = if (latest.type == LogType.MOMENT) "Session" else "Moment"
                 views.setTextViewText(R.id.widget_status_title, latest.title)
                 views.setTextViewText(R.id.widget_status_sub, "$kind · $t")
             } else {
                 views.setTextViewText(R.id.widget_status_title, "Ready to log")
-                views.setTextViewText(R.id.widget_status_sub, "Start a Moment or tap a Thing")
+                views.setTextViewText(R.id.widget_status_sub, "Start a Session or tap a Moment")
             }
         }
 

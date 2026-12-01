@@ -240,7 +240,7 @@ fun MainContent(
                     state.totalCount == 0 -> EmptyState(
                         illustration = R.drawable.ill_empty_history,
                         title = "No logs yet",
-                        body = "Tap + to start a Moment or log a Thing,\nlike \"Reached home\".",
+                        body = "Tap + to start a Session or log a Moment,\nlike \"Reached home\".",
                     )
                     state.sections.isEmpty() -> EmptyState(
                         illustration = R.drawable.ill_empty_search,
@@ -294,7 +294,7 @@ fun MainContent(
                     onAddType(LogType.MOMENT)
                 },
                 icon = { Icon(painterResource(R.drawable.ic_moment_span), contentDescription = null) },
-                text = { Text("Log Moment") },
+                text = { Text("Log Session") },
             )
             FloatingActionButtonMenuItem(
                 onClick = {
@@ -302,7 +302,7 @@ fun MainContent(
                     onAddType(LogType.THING)
                 },
                 icon = { Icon(painterResource(R.drawable.ic_thing_point), contentDescription = null) },
-                text = { Text("Log Thing") },
+                text = { Text("Log Moment") },
             )
         }
     }
@@ -460,8 +460,8 @@ private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -
     val parts = buildList {
         when (filter.type) {
             TypeFilter.ALL -> Unit
-            TypeFilter.MOMENTS -> add("Moments")
-            TypeFilter.THINGS -> add("Things")
+            TypeFilter.MOMENTS -> add("Sessions")
+            TypeFilter.THINGS -> add("Moments")
         }
         if (filter.tagIds.isNotEmpty()) add(if (filter.tagIds.size == 1) "1 tag" else "${filter.tagIds.size} tags")
         when (val r = filter.range) {

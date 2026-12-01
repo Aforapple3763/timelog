@@ -43,7 +43,7 @@ class TimeLogTileService : TileService() {
                 ep.logRepository().save(
                     LogDraft(
                         type = LogType.MOMENT,
-                        title = "Quick moment",
+                        title = "Quick session",
                         description = null,
                         start = ep.clock().instant(),
                         end = null,
@@ -76,7 +76,7 @@ class TimeLogTileService : TileService() {
                 tile.state = Tile.STATE_INACTIVE
                 tile.label = "TimeLog"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "Start moment"
+                    tile.subtitle = "Start session"
                 }
             }
             tile.updateTile()

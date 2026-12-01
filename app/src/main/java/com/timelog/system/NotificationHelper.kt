@@ -26,7 +26,7 @@ object NotificationHelper {
             "Place suggestions",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Quiet prompts to log a Thing when arriving at or leaving a saved place"
+            description = "Quiet prompts to log a Moment when arriving at or leaving a saved place"
         }
         manager.createNotificationChannel(channel)
     }
@@ -74,7 +74,7 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, CHANNEL_PLACES)
             .setSmallIcon(R.drawable.ic_qs_timelog)
             .setContentTitle(header)
-            .setContentText("Log \"$titleToLog\" as a Thing?")
+            .setContentText("Log \"$titleToLog\" as a Moment?")
             .setAutoCancel(true)
             .setContentIntent(openEditPi)
             .addAction(0, "Log now", logNowPi)

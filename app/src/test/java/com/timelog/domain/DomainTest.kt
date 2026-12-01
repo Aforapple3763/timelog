@@ -110,8 +110,8 @@ class DomainTest {
     @Test fun `csv export escapes and orders by time`() {
         val csv = CsvExporter.toCsv(listOf(reachedHome, gym.copy(title = "Gym, \"leg day\"")), zone).lines()
         assertEquals(CsvExporter.header.joinToString(","), csv[0])
-        assertTrue(csv[1].startsWith("moment,\"Gym, \"\"leg day\"\"\",,2026-11-20T07:00:00+05:30,2026-11-20T08:10:00+05:30,70,Work"))
-        assertTrue(csv[2].startsWith("thing,Reached home,,2026-12-01T09:00:00+05:30,,,Travel"))
+        assertTrue(csv[1].startsWith("session,\"Gym, \"\"leg day\"\"\",,2026-11-20T07:00:00+05:30,2026-11-20T08:10:00+05:30,70,Work"))
+        assertTrue(csv[2].startsWith("moment,Reached home,,2026-12-01T09:00:00+05:30,,,Travel"))
     }
 
     @Test fun `identicon is deterministic, mirrored and never empty`() {
