@@ -51,10 +51,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogFilter
@@ -73,16 +77,22 @@ fun MainScreen(viewModel: MainViewModel) {
     val recentThings by viewModel.recentThingTitles.collectAsStateWithLifecycle()
     val recentMoments by viewModel.recentMomentTitles.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
+
+    // When a popup closes, don't let focus jump back into the search field.
+    LaunchedEffect(dialog) {
+        if (dialog == DialogState.None) focusManager.clearFocus()
+    }
 
     LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
+        viewModel.events.collectLatest { event ->
             when (event) {
                 is UiEvent.Message -> snackbar.showSnackbar(event.text)
                 is UiEvent.Deleted -> {
                     val result = snackbar.showSnackbar(
                         message = "Deleted \"${event.item.title}\"",
                         actionLabel = "Undo",
-                        duration = SnackbarDuration.Short,
+                        duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restore(event.item)
                 }
@@ -133,7 +143,7 @@ fun MainScreen(viewModel: MainViewModel) {
             onAddTag = viewModel::addTag,
             onUpdateTag = viewModel::updateTag,
             onDeleteTag = viewModel::deleteTag,
-            onExport = viewModel::exportCsv,
+            onExport = { viewModel.exportCsv(it.toString()) },
             onDismiss = viewModel::closeDialog,
         )
     }
@@ -173,17 +183,17 @@ fun MainContent(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (state.filter.hasFilters) {
-                ActiveFilterRow(state.filter, state.tags.size, onFilterClick, onClearFilters)
+                ActiveFilterRow(state.filter, onFilterClick, onClearFilters)
             }
             when {
                 state.loading -> Unit
                 state.totalCount == 0 -> EmptyState(
-                    icon = { Icon(Icons.Outlined.HourglassEmpty, null, Modifier.size(56.dp)) },
+                    icon = { Icon(Icons.Outlined.HourglassEmpty, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline) },
                     title = "No logs yet",
                     body = "Tap + to start a moment or log a thing,\nlike \"Reached home\".",
                 )
                 state.sections.isEmpty() -> EmptyState(
-                    icon = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(56.dp)) },
+                    icon = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outline) },
                     title = "No matching logs",
                     body = "Try a different search or filter.",
                     action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
@@ -236,14 +246,17 @@ private fun TopBar(
                 Icon(Icons.Outlined.FilterList, contentDescription = "Filter")
             }
         }
-        IconButton(onClick = onSettingsClick, modifier = Modifier.testTag("settings")) {
+        IconButton(
+            onClick = onSettingsClick,
+            modifier = Modifier.semantics { contentDescription = "Settings" }.testTag("settings"),
+        ) {
             IdenticonAvatar(avatarSeed, size = 34.dp)
         }
     }
 }
 
 @Composable
-private fun ActiveFilterRow(filter: LogFilter, tagCount: Int, onEdit: () -> Unit, onClear: () -> Unit) {
+private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -> Unit) {
     val parts = buildList {
         when (filter.type) {
             TypeFilter.ALL -> Unit

@@ -1,7 +1,6 @@
 package com.timelog.ui.main
 
 import android.database.sqlite.SQLiteConstraintException
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.timelog.data.AppSettings
@@ -175,7 +174,7 @@ class MainViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     fun setUse24h(value: Boolean) = viewModelScope.launch { settingsRepository.setUse24h(value) }
 
-    fun exportCsv(uri: Uri) {
+    fun exportCsv(uri: String) {
         viewModelScope.launch {
             val result = runCatching {
                 val logs = repository.allLogs()
@@ -183,9 +182,10 @@ class MainViewModel @Inject constructor(
                 documentWriter.writeText(uri, csv)
                 logs.size
             }
+            closeDialog()
             _events.send(
                 UiEvent.Message(
-                    result.fold({ "Exported $it logs" }, { "Export failed: ${it.message}" }),
+                    result.fold({ if (it == 1) "Exported 1 log" else "Exported $it logs" }, { "Export failed: ${it.message}" }),
                 ),
             )
         }

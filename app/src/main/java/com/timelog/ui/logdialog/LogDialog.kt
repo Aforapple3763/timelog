@@ -40,6 +40,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -104,8 +108,14 @@ fun LogDialog(
         tagIds = selectedTags,
     )
     val error = draft.normalized().validate()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val close = { keyboard?.hide(); onDismiss() }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = close,
+        // Back closes the popup; a stray tap outside should not throw away what was typed.
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -126,7 +136,7 @@ fun LogDialog(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
+                    IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Close") }
                 }
 
                 // Moments | Things
@@ -163,6 +173,7 @@ fun LogDialog(
                         placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Journey to office") },
                         singleLine = true,
                         isError = showErrors && title.isBlank(),
+                        supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth().testTag("title"),
                     )
@@ -233,10 +244,6 @@ fun LogDialog(
                         onCreateTag = onCreateTag,
                         onCreated = { selectedTags = selectedTags + it.id },
                     )
-
-                    if (showErrors && error != null) {
-                        Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    }
                 }
 
                 HorizontalDivider()
@@ -250,10 +257,17 @@ fun LogDialog(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = close) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        onClick = { if (error == null) onSave(draft) else showErrors = true },
+                        onClick = {
+                            if (error == null) {
+                                keyboard?.hide()
+                                onSave(draft)
+                            } else {
+                                showErrors = true
+                            }
+                        },
                         modifier = Modifier.testTag("save"),
                     ) {
                         Text(
@@ -323,6 +337,8 @@ private fun TagPicker(
         }
     }
     if (adding) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
         OutlinedTextField(
             value = newName,
             onValueChange = { newName = it },
@@ -336,7 +352,7 @@ private fun TagPicker(
                     IconButton(onClick = { adding = false; newName = "" }) { Icon(Icons.Outlined.Close, "Cancel") }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
         )
     }
 }

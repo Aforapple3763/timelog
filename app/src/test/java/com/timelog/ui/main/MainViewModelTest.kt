@@ -1,6 +1,5 @@
 package com.timelog.ui.main
 
-import android.net.Uri
 import com.timelog.data.AppSettings
 import com.timelog.data.DocumentWriter
 import com.timelog.data.LogRepository
@@ -105,6 +104,17 @@ class MainViewModelTest {
         vm.deleteTag(tag)
         assertTrue(vm.state.value.filter.tagIds.isEmpty())
     }
+
+    @Test fun `export writes csv, closes settings, and reports count`() = runTest {
+        val writer = FakeWriter()
+        val exportVm = MainViewModel(repo, settings, writer, clock)
+        exportVm.save(draft(LogType.THING, "Reached home"))
+        exportVm.openSettings()
+        exportVm.exportCsv("content://test/export.csv")
+        assertEquals(DialogState.None, exportVm.dialog.value)
+        assertEquals(UiEvent.Message("Exported 1 log"), exportVm.events.first())
+        assertTrue(writer.lastText!!.contains("Reached home"))
+    }
 }
 
 private class FakeLogRepository(private val clock: Clock) : LogRepository {
@@ -153,5 +163,8 @@ private class FakeSettingsRepository : SettingsRepository {
 }
 
 private class FakeWriter : DocumentWriter {
-    override suspend fun writeText(uri: Uri, text: String) = Unit
+    var lastText: String? = null
+    override suspend fun writeText(uri: String, text: String) {
+        lastText = text
+    }
 }

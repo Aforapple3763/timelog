@@ -159,7 +159,7 @@ fun SettingsDialog(
                     ) {
                         Icon(Icons.Outlined.FileDownload, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Export $logCount logs as CSV")
+                        Text(if (logCount == 1) "Export 1 log as CSV" else "Export $logCount logs as CSV")
                     }
                     Text(
                         "TimeLog 1.0.0",
@@ -175,6 +175,7 @@ fun SettingsDialog(
     editingTag?.let { tag ->
         TagEditDialog(
             tag = tag,
+            existingTags = tags,
             onSave = { name, color ->
                 if (tag.id == 0L) onAddTag(name, color) else onUpdateTag(tag.copy(name = name, color = color))
                 editingTag = null
@@ -200,6 +201,7 @@ private fun SectionDivider(title: String) {
 @Composable
 private fun TagEditDialog(
     tag: Tag,
+    existingTags: List<Tag>,
     onSave: (String, Int) -> Unit,
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -207,6 +209,8 @@ private fun TagEditDialog(
     var name by remember { mutableStateOf(tag.name) }
     var color by remember { mutableStateOf(tag.color) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val trimmed = name.trim()
+    val duplicate = trimmed.isNotEmpty() && existingTags.any { it.id != tag.id && it.name.equals(trimmed, ignoreCase = true) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -218,6 +222,8 @@ private fun TagEditDialog(
                     onValueChange = { name = it },
                     label = { Text("Name") },
                     singleLine = true,
+                    isError = duplicate,
+                    supportingText = if (duplicate) ({ Text("Tag already exists") }) else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -245,7 +251,7 @@ private fun TagEditDialog(
             if (confirmDelete) {
                 TextButton(onClick = { onDelete?.invoke() }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             } else {
-                TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color) }) { Text("Save") }
+                TextButton(enabled = trimmed.isNotEmpty() && !duplicate, onClick = { onSave(trimmed, color) }) { Text("Save") }
             }
         },
         dismissButton = {
