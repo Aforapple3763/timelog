@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TimeLog</string>
+    <string name="app_name">Timelog</string>
     <string name="widget_description">One-tap Session timer, Moment logger, and today summary</string>
-    <string name="qs_tile_label">TimeLog</string>
+    <string name="qs_tile_label">Timelog</string>
 </resources>

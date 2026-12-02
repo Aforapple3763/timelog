@@ -1,20 +1,20 @@
 <p align="center">
-  <img src="docs/assets/feature-graphic.png" alt="TimeLog" width="100%" />
+  <img src="docs/assets/feature-graphic.png" alt="Timelog" width="100%" />
 </p>
 
-# TimeLog
+# Timelog
 
 Offline time and moment tracker for Android 10+. No accounts, no ads, and no internet permission.
 
 [Download APK](https://github.com/Aforapple3763/timelog/releases/latest) · [Website](https://aforapple3763.github.io/timelog/) · [Privacy Policy](https://aforapple3763.github.io/timelog/privacy.html)
 
 <p align="center">
-  <img src="docs/assets/screenshots-showcase.png" alt="TimeLog screenshots" width="100%" />
+  <img src="docs/assets/screenshots-showcase.png" alt="Timelog screenshots" width="100%" />
 </p>
 
 ## What it does
 
-TimeLog splits entries into two types:
+Timelog splits entries into two types:
 
 - **Sessions (start to end):** Run a live timer while working, studying, or exercising and tap Stop when you finish, or enter past start/end times manually. Timers just store the start timestamp, so there is no background service draining battery.
 - **Moments (single timestamp):** Quick standalone notes like "Reached home", "Started commute", "Took meds", or "Had coffee" without starting a timer.
@@ -29,8 +29,8 @@ Everything else stays simple:
 
 ## Install
 
-- **GitHub Releases:** Download `TimeLog-v*-release.apk` from [Releases](https://github.com/Aforapple3763/timelog/releases/latest). Works with [Obtainium](https://obtainium.imranr.dev/) for automatic updates (`https://github.com/Aforapple3763/timelog`).
-- **Samsung Galaxy Store:** Search for **TimeLog**.
+- **GitHub Releases:** Download `Timelog-v*-release.apk` from [Releases](https://github.com/Aforapple3763/timelog/releases/latest). Works with [Obtainium](https://obtainium.imranr.dev/) for automatic updates (`https://github.com/Aforapple3763/timelog`).
+- **Samsung Galaxy Store:** Search for **Timelog**.
 
 ## Build from source
 
@@ -49,4 +49,4 @@ To build a signed release APK/AAB, copy `keystore.properties.example` to `keysto
 
 ## Privacy
 
-TimeLog has no internet permission and collects nothing. See [privacy.html](https://aforapple3763.github.io/timelog/privacy.html).
+Timelog has no internet permission and collects nothing. See [privacy.html](https://aforapple3763.github.io/timelog/privacy.html).

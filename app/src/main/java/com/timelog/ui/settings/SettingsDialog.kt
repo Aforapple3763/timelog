@@ -328,7 +328,7 @@ fun SettingsDialog(
                 }
 
                 Text(
-                    "TimeLog 1.2.2 · Offline-only",
+                    "Timelog 1.2.2 · Offline-only",
                     style = MonoTimeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -343,8 +343,8 @@ fun SettingsDialog(
             title = { Text("Background location") },
             text = {
                 Text(
-                    "TimeLog uses background location only to send arrival and departure reminders for your saved Places, even when the app is closed.\n\n" +
-                        "Your location stays on this device. TimeLog has no internet permission and never sends your data anywhere.",
+                    "Timelog uses background location only to send arrival and departure reminders for your saved Places, even when the app is closed.\n\n" +
+                        "Your location stays on this device. Timelog has no internet permission and never sends your data anywhere.",
                 )
             },
             confirmButton = {

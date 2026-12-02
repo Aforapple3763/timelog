@@ -71,7 +71,7 @@ class TimeLogTileService : TileService() {
                 tile.subtitle = "Tap to stop"
             } else {
                 tile.state = Tile.STATE_INACTIVE
-                tile.label = "TimeLog"
+                tile.label = "Timelog"
                 tile.subtitle = "Start session"
             }
             tile.updateTile()
