@@ -1,7 +1,9 @@
 package com.timelog.ui.filter
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -12,15 +14,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -44,7 +52,7 @@ import com.timelog.ui.components.TagChip
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** Material 3 Expressive ModalBottomSheet for filtering by type, tags, and date range. */
+/** Compact Material 3 Expressive ModalBottomSheet for filtering by type, tags, and date range. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilterDialog(
@@ -62,68 +70,76 @@ fun FilterDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.testTag("filter_dialog"),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Text(
-                "Filter logs",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Filter logs", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
+            }
+
             Column(
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Label("Type")
-                ExpressiveChoiceRow(
-                    options = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Sessions", TypeFilter.THINGS to "Moments"),
-                    selected = type,
-                    onSelect = { type = it },
-                )
-
-                Label("Tags")
-                if (tags.isEmpty()) {
-                    Text(
-                        "No tags yet. Add them in Settings or while logging.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                FilterCard("Type") {
+                    ExpressiveChoiceRow(
+                        options = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Sessions", TypeFilter.THINGS to "Moments"),
+                        selected = type,
+                        onSelect = { type = it },
                     )
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tags.forEach { tag ->
-                            TagChip(tag, tag.id in tagIds) {
-                                tagIds = if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id
+                }
+
+                FilterCard("Tags") {
+                    if (tags.isEmpty()) {
+                        Text(
+                            "No tags yet. Add them in Settings or while logging.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tags.forEach { tag ->
+                                TagChip(tag, tag.id in tagIds) {
+                                    tagIds = if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id
+                                }
                             }
                         }
                     }
                 }
 
-                Label("Date range")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        DateRangeFilter.AnyTime to "Any time",
-                        DateRangeFilter.Today to "Today",
-                        DateRangeFilter.Last7Days to "Last 7 days",
-                        DateRangeFilter.Last30Days to "Last 30 days",
-                    ).forEach { (value, label) ->
-                        FilterChip(selected = range == value, onClick = { range = value }, label = { Text(label) })
+                FilterCard("Date range") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            DateRangeFilter.AnyTime to "Any time",
+                            DateRangeFilter.Today to "Today",
+                            DateRangeFilter.Last7Days to "Last 7 days",
+                            DateRangeFilter.Last30Days to "Last 30 days",
+                        ).forEach { (value, label) ->
+                            FilterChip(selected = range == value, onClick = { range = value }, label = { Text(label) })
+                        }
+                        val custom = range as? DateRangeFilter.Custom
+                        FilterChip(
+                            selected = custom != null,
+                            onClick = { pickCustom = true },
+                            label = {
+                                Text(custom?.let { "${Formatters.date(it.from)} – ${Formatters.date(it.to)}" } ?: "Custom…")
+                            },
+                        )
                     }
-                    val custom = range as? DateRangeFilter.Custom
-                    FilterChip(
-                        selected = custom != null,
-                        onClick = { pickCustom = true },
-                        label = {
-                            Text(custom?.let { "${Formatters.date(it.from)} – ${Formatters.date(it.to)}" } ?: "Custom…")
-                        },
-                    )
                 }
             }
-            HorizontalDivider()
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = {
@@ -133,7 +149,7 @@ fun FilterDialog(
                 }) { Text("Reset") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Button(onClick = { onApply(LogFilter(type = type, tagIds = tagIds, range = range)) }) { Text("Apply") }
             }
         }
@@ -168,6 +184,19 @@ fun FilterDialog(
 private fun Long.toUtcDate() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
 @Composable
-private fun Label(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+private fun FilterCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            content()
+        }
+    }
 }

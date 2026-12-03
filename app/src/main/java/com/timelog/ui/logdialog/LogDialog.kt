@@ -1,10 +1,14 @@
 package com.timelog.ui.logdialog
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -35,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -48,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
@@ -71,7 +80,9 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Material 3 Expressive ModalBottomSheet for creating & editing Moments and Things.
+ * Compact Material 3 Expressive ModalBottomSheet for creating & editing Sessions and Moments.
+ * Uses subtle tonal surface cards to cleanly separate Entry, Time, and Tags without excess whitespace,
+ * and replaces the always-open description box with an on-demand "+ Add note" control.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -92,7 +103,8 @@ fun LogDialog(
 ) {
     var type by rememberSaveable { mutableStateOf(editing?.type ?: initialType) }
     var title by rememberSaveable { mutableStateOf(editing?.title ?: prefillTitle.orEmpty()) }
-    var description by rememberSaveable { mutableStateOf(editing?.description.orEmpty()) }
+    var note by rememberSaveable { mutableStateOf(editing?.description.orEmpty()) }
+    var noteOpen by rememberSaveable { mutableStateOf(!editing?.description.isNullOrBlank()) }
     var start by rememberSaveable { mutableStateOf(editing?.start ?: now) }
     var end by rememberSaveable { mutableStateOf(editing?.end) }
     var selectedTags by rememberSaveable {
@@ -109,7 +121,7 @@ fun LogDialog(
         id = editing?.id ?: 0,
         type = type,
         title = title,
-        description = description,
+        description = if (noteOpen) note else null,
         start = start,
         end = if (type == LogType.MOMENT) end else null,
         tagIds = selectedTags,
@@ -122,6 +134,7 @@ fun LogDialog(
     ModalBottomSheet(
         onDismissRequest = close,
         sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.testTag("log_dialog"),
     ) {
         Column(
@@ -132,23 +145,22 @@ fun LogDialog(
                 .navigationBarsPadding(),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     if (editing == null) "New log" else "Edit log",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Close") }
             }
 
-            // Material 3 Expressive Connected Toggle Group: Sessions | Moments
             ExpressiveChoiceRow(
                 options = listOf(LogType.MOMENT to "Sessions", LogType.THING to "Moments"),
                 selected = type,
                 onSelect = { type = it },
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 itemTag = { if (it == LogType.MOMENT) "tab_sessions" else "tab_moments" },
             )
 
@@ -156,90 +168,151 @@ fun LogDialog(
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title") },
-                    placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session") },
-                    singleLine = true,
-                    isError = showErrors && title.isBlank(),
-                    supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth().testTag("title"),
-                )
-                val suggestions = (if (type == LogType.THING) recentThingTitles else recentMomentTitles)
-                    .filter { it != title && (title.isBlank() || it.contains(title.trim(), ignoreCase = true)) }
-                if (suggestions.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(suggestions) { s -> SuggestionChip(onClick = { title = s }, label = { Text(s) }) }
-                    }
-                }
+                // Card 1: Title, suggestions, and collapsible "+ Add note"
+                SheetSectionCard {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title") },
+                        placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        isError = showErrors && title.isBlank(),
+                        supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth().testTag("title"),
+                    )
 
-                // Time / moment
-                if (type == LogType.THING) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("Time", Modifier.weight(1f))
-                        TextButton(onClick = { start = Instant.now() }) { Text("Now") }
+                    val suggestions = (if (type == LogType.THING) recentThingTitles else recentMomentTitles)
+                        .filter { it != title && (title.isBlank() || it.contains(title.trim(), ignoreCase = true)) }
+                    if (suggestions.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(suggestions) { s -> SuggestionChip(onClick = { title = s }, label = { Text(s) }) }
+                        }
                     }
-                    DateTimeField(start, { start = it }, use24h)
-                } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("Start · point A", Modifier.weight(1f))
-                        TextButton(onClick = { start = Instant.now() }) { Text("Now") }
-                    }
-                    DateTimeField(start, { start = it }, use24h)
-                    SectionLabel("End · point B")
-                    val b = end
-                    if (b == null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Timer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (editing?.isRunning == true) "Still running" else "Leave empty to keep running",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
+
+                    if (!noteOpen) {
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { noteOpen = true }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .testTag("add_note_btn"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.StickyNote2,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
                             )
-                            TextButton(onClick = { end = maxOf(Instant.now(), start) }) { Text("Set end") }
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Add note",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     } else {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            DateTimeField(b, { end = it }, use24h, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { end = null }) { Icon(Icons.Outlined.Close, "Clear end") }
+                        val noteFocus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) {
+                            if (editing == null && note.isEmpty()) noteFocus.requestFocus()
                         }
-                        val d = Duration.between(start, b)
-                        Text(
-                            if (d.isNegative) "End is before start" else "Duration: ${Formatters.duration(d)}",
-                            style = MonoTimeStyle,
-                            color = if (d.isNegative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        OutlinedTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            label = { Text("Note") },
+                            placeholder = { Text("Optional context (e.g. Chapter 4)") },
+                            maxLines = 3,
+                            shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        note = ""
+                                        noteOpen = false
+                                    },
+                                ) {
+                                    Icon(Icons.Outlined.Close, "Remove note", modifier = Modifier.size(18.dp))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().focusRequester(noteFocus).testTag("description"),
                         )
                     }
                 }
 
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description") },
-                    minLines = 2,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth().testTag("description"),
-                )
+                // Card 2: Time (with quick -5m / -15m / -30m offset chips + clean A/B divider)
+                SheetSectionCard {
+                    TimeHeaderRow(
+                        label = if (type == LogType.THING) "Time" else "Start · point A",
+                        onPickOffsetMinutes = { mins -> start = Instant.now().minusSeconds(mins * 60L) },
+                    )
+                    DateTimeField(start, { start = it }, use24h)
 
-                SectionLabel("Tags")
-                TagPicker(
-                    tags = tags,
-                    selected = selectedTags,
-                    onToggle = { id -> selectedTags = if (id in selectedTags) selectedTags - id else selectedTags + id },
-                    onCreateTag = onCreateTag,
-                    onCreated = { selectedTags = selectedTags + it.id },
-                )
+                    if (type == LogType.MOMENT) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                        SectionLabel("End · point B")
+                        val b = end
+                        if (b == null) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Timer,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (editing?.isRunning == true) "Still running" else "Runs live until stopped",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = { end = maxOf(Instant.now(), start) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) { Text("Set end") }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                DateTimeField(b, { end = it }, use24h, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { end = null }) { Icon(Icons.Outlined.Close, "Clear end") }
+                            }
+                            val d = Duration.between(start, b)
+                            Text(
+                                if (d.isNegative) "End is before start" else "Duration: ${Formatters.duration(d)}",
+                                style = MonoTimeStyle,
+                                color = if (d.isNegative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+
+                // Card 3: Tags
+                SheetSectionCard {
+                    SectionLabel("Tags")
+                    TagPicker(
+                        tags = tags,
+                        selected = selectedTags,
+                        onToggle = { id -> selectedTags = if (id in selectedTags) selectedTags - id else selectedTags + id },
+                        onCreateTag = onCreateTag,
+                        onCreated = { selectedTags = selectedTags + it.id },
+                    )
+                }
             }
 
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (editing != null) {
@@ -249,7 +322,7 @@ fun LogDialog(
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = close) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Button(
                     onClick = {
                         if (error == null) {
@@ -288,8 +361,56 @@ fun LogDialog(
 }
 
 @Composable
+private fun SheetSectionCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun TimeHeaderRow(label: String, onPickOffsetMinutes: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        SectionLabel(label, Modifier.weight(1f))
+        listOf(0 to "Now", 5 to "-5m", 15 to "-15m", 30 to "-30m").forEach { (mins, text) ->
+            Surface(
+                onClick = { onPickOffsetMinutes(mins) },
+                shape = CircleShape,
+                color = if (mins == 0) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+                Text(
+                    text,
+                    style = MonoTimeStyle,
+                    color = if (mins == 0) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -335,6 +456,7 @@ private fun TagPicker(
             onValueChange = { newName = it },
             label = { Text("Tag name") },
             singleLine = true,
+            shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             trailingIcon = {
