@@ -102,7 +102,8 @@ fun LogCard(
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (running) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 3.dp),

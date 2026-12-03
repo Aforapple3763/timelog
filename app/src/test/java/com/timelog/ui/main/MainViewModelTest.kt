@@ -129,6 +129,11 @@ class MainViewModelTest {
         assertTrue(newest.isRunning)
         assertEquals(listOf(tag), newest.tags)
 
+        // Repeating again while the same session is already running does not spawn a duplicate timer
+        vm.repeatLog(finished)
+        assertEquals(2, repo.items.value.size)
+        assertEquals(UiEvent.Message("\"Deep work\" is already running"), vm.events.first())
+
         vm.undoRepeat(repeated.id)
         assertEquals(1, repo.items.value.size)
     }

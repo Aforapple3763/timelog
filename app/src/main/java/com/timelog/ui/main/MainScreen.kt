@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
@@ -39,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,7 +58,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -74,7 +76,6 @@ import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
-import com.timelog.domain.TodayGlance
 import com.timelog.domain.TypeFilter
 import com.timelog.ui.filter.FilterDialog
 import com.timelog.ui.insights.InsightsDialog
@@ -82,6 +83,7 @@ import com.timelog.ui.logdialog.LogDialog
 import com.timelog.ui.settings.SettingsDialog
 import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -247,7 +249,15 @@ fun MainContent(
                 )
             },
             snackbarHost = {
-                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 96.dp))
+                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 96.dp)) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = RoundedCornerShape(20.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        actionColor = MaterialTheme.colorScheme.primaryContainer,
+                    )
+                }
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
@@ -267,7 +277,7 @@ fun MainContent(
                         body = "Try a different search or filter.",
                         action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
                     )
-                    else -> LogList(state, onInsightsClick, onOpen, onStop, onRepeat, onDelete)
+                    else -> LogList(state, onOpen, onStop, onRepeat, onDelete)
                 }
             }
         }
@@ -398,7 +408,7 @@ private fun TopBar(
                     painterResource(R.drawable.ic_insights_chart),
                     contentDescription = "Summary",
                     modifier = Modifier.size(21.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -417,7 +427,7 @@ private fun TopBar(
                         contentDescription = "Filter",
                         modifier = Modifier.size(22.dp),
                         tint = if (hasFilters) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurface,
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -437,60 +447,9 @@ private fun TopBar(
                     Icons.Outlined.Settings,
                     contentDescription = "Settings",
                     modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-/** Compact single-line summary pill so the history list starts immediately without clutter. */
-@Composable
-private fun CompactSummaryStrip(
-    glance: TodayGlance,
-    onClick: () -> Unit,
-) {
-    val todayText = buildString {
-        append("Today · ")
-        if (glance.momentMinutes > 0) append(Formatters.duration(Duration.ofMinutes(glance.momentMinutes))).append(" · ")
-        else if (glance.hasRunningMoment) append("Live · ")
-        val total = glance.momentCount + glance.thingCount
-        append(if (total == 1) "1 log" else "$total logs")
-    }
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-        modifier = Modifier.fillMaxWidth().testTag("insights_card"),
-    ) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_insights_chart),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                todayText,
-                style = MonoTimeStyle,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "Summary",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Icon(
-                Icons.Outlined.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }
@@ -531,7 +490,6 @@ private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -
 @Composable
 private fun LogList(
     state: MainUiState,
-    onInsightsClick: () -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
     onRepeat: (LogItem) -> Unit,
@@ -544,13 +502,6 @@ private fun LogList(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        if (!state.filter.isActive) {
-            item(key = "today-strip", contentType = "glance") {
-                Box(Modifier.padding(bottom = 10.dp)) {
-                    CompactSummaryStrip(glance = state.todayGlance, onClick = onInsightsClick)
-                }
-            }
-        }
         if (state.runningLogs.isNotEmpty()) {
             item(key = "running-header", contentType = "header") {
                 Row(
@@ -651,21 +602,24 @@ private fun SwipeableLogRow(
     modifier: Modifier = Modifier,
 ) {
     val allowRepeat = !item.isRunning
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
-                    true
+    val latestOnRepeat by rememberUpdatedState(onRepeat)
+    val latestOnDelete by rememberUpdatedState(onDelete)
+    val latestAllowRepeat by rememberUpdatedState(allowRepeat)
+    val dismissState = rememberSwipeToDismissBoxState()
+    LaunchedEffect(dismissState) {
+        snapshotFlow { dismissState.settledValue }
+            .distinctUntilChanged()
+            .collect { settled ->
+                when (settled) {
+                    SwipeToDismissBoxValue.EndToStart -> latestOnDelete()
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        if (latestAllowRepeat) latestOnRepeat()
+                        dismissState.reset()
+                    }
+                    SwipeToDismissBoxValue.Settled -> Unit
                 }
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    if (allowRepeat) onRepeat()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
             }
-        },
-    )
+    }
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = allowRepeat,

@@ -171,6 +171,16 @@ class MainViewModel @Inject constructor(
 
     fun repeatLog(item: LogItem) {
         viewModelScope.launch {
+            if (item.isMoment) {
+                val alreadyRunning = repository.allLogs().any {
+                    it.isRunning && it.title.equals(item.title, ignoreCase = true)
+                }
+                if (alreadyRunning) {
+                    if (_dialog.value is DialogState.EditLog) closeDialog()
+                    _events.send(UiEvent.Message("\"${item.title}\" is already running"))
+                    return@launch
+                }
+            }
             val newId = repository.save(
                 LogDraft(
                     type = item.type,

@@ -71,7 +71,7 @@ data class LogDraft(
         title.isBlank() -> "Title is required"
         title.length > MAX_TITLE_LENGTH -> "Title is too long (max $MAX_TITLE_LENGTH chars)"
         (description?.length ?: 0) > MAX_DESCRIPTION_LENGTH -> "Description is too long"
-        type == LogType.MOMENT && end != null && end.isBefore(start) -> "End (B) must be after start (A)"
+        type == LogType.MOMENT && end != null && end.isBefore(start) -> "End must be after start"
         else -> null
     }
 

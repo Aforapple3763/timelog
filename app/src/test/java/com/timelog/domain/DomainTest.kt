@@ -100,7 +100,7 @@ class DomainTest {
         val a = at(2026, 12, 1, 10, 0)
         val b = at(2026, 12, 1, 9, 0)
         assertEquals("Title is required", LogDraft(type = LogType.THING, title = "  ", description = null, start = a, end = null, tagIds = emptySet()).validate())
-        assertEquals("End (B) must be after start (A)", LogDraft(type = LogType.MOMENT, title = "x", description = null, start = a, end = b, tagIds = emptySet()).validate())
+        assertEquals("End must be after start", LogDraft(type = LogType.MOMENT, title = "x", description = null, start = a, end = b, tagIds = emptySet()).validate())
         assertNull(LogDraft(type = LogType.MOMENT, title = "x", description = null, start = a, end = null, tagIds = emptySet()).validate())
         // A thing never keeps an end time.
         val n = LogDraft(type = LogType.THING, title = " x ", description = " ", start = b, end = a, tagIds = emptySet()).normalized()

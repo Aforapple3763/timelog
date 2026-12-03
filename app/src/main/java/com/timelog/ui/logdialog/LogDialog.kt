@@ -235,10 +235,10 @@ fun LogDialog(
                     }
                 }
 
-                // Card 2: Time (with quick -5m / -15m / -30m offset chips + clean A/B divider)
+                // Card 2: Time (with quick -5m / -15m / -30m offset chips)
                 SheetSectionCard {
                     TimeHeaderRow(
-                        label = if (type == LogType.THING) "Time" else "Start · point A",
+                        label = if (type == LogType.THING) "Time" else "Start",
                         onPickOffsetMinutes = { mins -> start = Instant.now().minusSeconds(mins * 60L) },
                     )
                     DateTimeField(start, { start = it }, use24h)
@@ -248,7 +248,7 @@ fun LogDialog(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                             modifier = Modifier.padding(vertical = 2.dp),
                         )
-                        SectionLabel("End · point B")
+                        SectionLabel("End")
                         val b = end
                         if (b == null) {
                             Row(

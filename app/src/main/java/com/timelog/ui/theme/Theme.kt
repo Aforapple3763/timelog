@@ -57,6 +57,9 @@ private val PurpleLightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE6E0E9),
     outline = Color(0xFF79747E),
     outlineVariant = Color(0xFFCAC4D0),
+    inverseSurface = Color(0xFF381E72),
+    inverseOnSurface = Color(0xFFF5EFF7),
+    inversePrimary = Color(0xFFD0BCFF),
 )
 
 private val PurpleDarkColors = darkColorScheme(
@@ -85,6 +88,9 @@ private val PurpleDarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF36343B),
     outline = Color(0xFF938F99),
     outlineVariant = Color(0xFF49454F),
+    inverseSurface = Color(0xFFE6E0E9),
+    inverseOnSurface = Color(0xFF322F35),
+    inversePrimary = Color(0xFF6750A4),
 )
 
 private val BlueLightColors = lightColorScheme(
@@ -113,6 +119,9 @@ private val BlueLightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE0E2E9),
     outline = Color(0xFF74777F),
     outlineVariant = Color(0xFFC4C6D0),
+    inverseSurface = Color(0xFF14448F),
+    inverseOnSurface = Color(0xFFF0F2FA),
+    inversePrimary = Color(0xFFADC6FF),
 )
 
 private val BlueDarkColors = darkColorScheme(
@@ -141,6 +150,9 @@ private val BlueDarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF33353A),
     outline = Color(0xFF8E9099),
     outlineVariant = Color(0xFF44474F),
+    inverseSurface = Color(0xFFE2E2E9),
+    inverseOnSurface = Color(0xFF2E3036),
+    inversePrimary = Color(0xFF335CA8),
 )
 
 private val GreenLightColors = lightColorScheme(
@@ -169,6 +181,9 @@ private val GreenLightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFDFE4DF),
     outline = Color(0xFF707973),
     outlineVariant = Color(0xFFC0C9C1),
+    inverseSurface = Color(0xFF105138),
+    inverseOnSurface = Color(0xFFEEF5EF),
+    inversePrimary = Color(0xFF9BD4B4),
 )
 
 private val GreenDarkColors = darkColorScheme(
@@ -197,6 +212,9 @@ private val GreenDarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF313633),
     outline = Color(0xFF8A938C),
     outlineVariant = Color(0xFF404943),
+    inverseSurface = Color(0xFFDFE4DF),
+    inverseOnSurface = Color(0xFF2C322E),
+    inversePrimary = Color(0xFF2D6A4F),
 )
 
 private val RedLightColors = lightColorScheme(
@@ -225,6 +243,9 @@ private val RedLightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFF0DEDC),
     outline = Color(0xFF857371),
     outlineVariant = Color(0xFFD8C2BF),
+    inverseSurface = Color(0xFF931A13),
+    inverseOnSurface = Color(0xFFFFEDEA),
+    inversePrimary = Color(0xFFFFB4AA),
 )
 
 private val RedDarkColors = darkColorScheme(
@@ -253,6 +274,9 @@ private val RedDarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF3D3231),
     outline = Color(0xFFA08C8A),
     outlineVariant = Color(0xFF534341),
+    inverseSurface = Color(0xFFF1DFDC),
+    inverseOnSurface = Color(0xFF392E2C),
+    inversePrimary = Color(0xFFB83227),
 )
 
 private val AmberLightColors = lightColorScheme(
@@ -281,6 +305,9 @@ private val AmberLightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFEBE0D7),
     outline = Color(0xFF837468),
     outlineVariant = Color(0xFFD5C3B5),
+    inverseSurface = Color(0xFF733F00),
+    inverseOnSurface = Color(0xFFFCF0E7),
+    inversePrimary = Color(0xFFFFB870),
 )
 
 private val AmberDarkColors = darkColorScheme(
@@ -309,6 +336,9 @@ private val AmberDarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF3B332C),
     outline = Color(0xFF9E8E81),
     outlineVariant = Color(0xFF51443A),
+    inverseSurface = Color(0xFFEEE0D5),
+    inverseOnSurface = Color(0xFF362F29),
+    inversePrimary = Color(0xFF9A5B13),
 )
 
 fun colorSchemeFor(accent: AppAccent, dark: Boolean): ColorScheme = when (accent) {
