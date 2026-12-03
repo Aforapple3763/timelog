@@ -2,6 +2,7 @@ package com.timelog.system
 
 import com.timelog.data.LogRepository
 import com.timelog.data.PlaceRepository
+import com.timelog.data.SettingsRepository
 import com.timelog.data.db.LogDao
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -14,6 +15,7 @@ interface SystemEntryPoint {
     fun logDao(): LogDao
     fun logRepository(): LogRepository
     fun placeRepository(): PlaceRepository
+    fun settingsRepository(): SettingsRepository
     fun geofenceManager(): GeofenceManager
     fun clock(): Clock
 }

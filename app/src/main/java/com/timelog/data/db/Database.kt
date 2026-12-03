@@ -35,6 +35,9 @@ interface LogDao {
     @Query("UPDATE logs SET endTime = :endTime WHERE id = :id")
     suspend fun setEndTime(id: Long, endTime: Long)
 
+    @Query("UPDATE logs SET endTime = NULL WHERE id = :id")
+    suspend fun clearEndTime(id: Long)
+
     @Query("DELETE FROM logs WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -56,6 +59,9 @@ interface LogDao {
     @Query("SELECT * FROM logs ORDER BY startTime DESC, id DESC LIMIT 1")
     suspend fun getLatestLog(): LogEntity?
 
+    @Query("SELECT * FROM logs ORDER BY startTime DESC, id DESC LIMIT :limit")
+    suspend fun getRecentLogs(limit: Int): List<LogEntity>
+
     @Query("SELECT title FROM logs WHERE type = 'THING' ORDER BY createdAt DESC LIMIT 1")
     suspend fun getMostRecentThingTitle(): String?
 
@@ -76,6 +82,9 @@ interface LogDao {
 interface TagDao {
     @Query("SELECT * FROM tags ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<TagEntity>>
+
+    @Query("SELECT * FROM tags ORDER BY name COLLATE NOCASE")
+    suspend fun getAll(): List<TagEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(tag: TagEntity): Long

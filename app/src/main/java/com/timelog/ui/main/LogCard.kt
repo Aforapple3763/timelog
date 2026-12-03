@@ -50,6 +50,8 @@ import com.timelog.ui.components.ColorDot
 import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.delay
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Position inside a Material 3 Expressive segmented day group (24dp outer corners, 6dp inner corners). */
 fun groupedCardShape(index: Int, count: Int): Shape = when {
@@ -184,8 +186,16 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
                     delay(1_000)
                 }
             }
+            val zone = ZoneId.systemDefault()
+            val startDate = item.start.atZone(zone).toLocalDate()
+            val today = now.atZone(zone).toLocalDate()
+            val startPrefix = if (startDate == today) {
+                Formatters.time(item.start, use24h, zone)
+            } else {
+                "${Formatters.dayLabel(startDate, today)} ${Formatters.time(item.start, use24h, zone)}"
+            }
             Text(
-                "${Formatters.time(item.start, use24h)} → now · ${Formatters.stopwatch(item.duration(now)!!)}",
+                "$startPrefix → now · ${Formatters.stopwatch(item.duration(now)!!)}",
                 style = MonoTimeStyle.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.primary,
             )

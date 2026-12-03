@@ -120,6 +120,47 @@ class DomainTest {
         assertTrue(csv[1].startsWith("moment,'=CMD|'/C calc'!A0,'+SUM(A1:A2),"))
     }
 
+    @Test fun `csv import round-trips exported sessions, moments, tags, and formula prefixes`() {
+        val items = listOf(
+            reachedHome,
+            gym.copy(title = "Gym, \"leg day\""),
+            study,
+            thing(9, "+10 pushups", at(2026, 12, 1, 10, 0), listOf(work, travel), desc = "-5kg goal"),
+        )
+        val csv = CsvExporter.toCsv(items, zone)
+        val parsed = CsvImporter.parse(csv)
+        assertEquals(0, parsed.skippedRows)
+        assertEquals(4, parsed.entries.size)
+
+        val gymRow = parsed.entries.first { it.title == "Gym, \"leg day\"" }
+        assertEquals(LogType.MOMENT, gymRow.type)
+        assertEquals(gym.start, gymRow.start)
+        assertEquals(gym.end, gymRow.end)
+        assertEquals(listOf("Work"), gymRow.tagNames)
+
+        val studyRow = parsed.entries.first { it.title == "Study" }
+        assertEquals(LogType.MOMENT, studyRow.type)
+        assertNull(studyRow.end)
+
+        val formulaRow = parsed.entries.first { it.title == "+10 pushups" }
+        assertEquals("-5kg goal", formulaRow.description)
+        assertEquals(listOf("Travel", "Work"), formulaRow.tagNames.sorted())
+    }
+
+    @Test fun `csv import skips malformed rows safely`() {
+        val csv = """
+            type,title,description,start,end,duration_minutes,tags
+            moment,Valid,,2026-12-01T09:00:00Z,,,
+            moment,,,2026-12-01T09:00:00Z,,,
+            session,Reversed,,2026-12-01T10:00:00Z,2026-12-01T09:00:00Z,,
+            unknown,BadType,,2026-12-01T09:00:00Z,,,
+        """.trimIndent()
+        val parsed = CsvImporter.parse(csv)
+        assertEquals(1, parsed.entries.size)
+        assertEquals("Valid", parsed.entries.single().title)
+        assertEquals(3, parsed.skippedRows)
+    }
+
     @Test fun `place validation rejects NaN and oversized inputs`() {
         val nan = SavedPlace(name = "Home", latitude = Double.NaN, longitude = 78.0, enterTitle = "Reached home", exitTitle = null)
         assertEquals("Latitude must be between -90 and 90", nan.validate())

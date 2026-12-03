@@ -6,6 +6,7 @@ import com.timelog.data.db.LogType
 import com.timelog.data.db.LogWithTags
 import com.timelog.data.db.TagDao
 import com.timelog.data.db.TagEntity
+import com.timelog.domain.ImportedLog
 import com.timelog.domain.LogDraft
 import com.timelog.domain.LogItem
 import com.timelog.domain.Tag
@@ -16,6 +17,8 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class ImportSummary(val imported: Int, val duplicates: Int)
+
 interface LogRepository {
     val logs: Flow<List<LogItem>>
     val tags: Flow<List<Tag>>
@@ -23,9 +26,11 @@ interface LogRepository {
 
     suspend fun save(draft: LogDraft): Long
     suspend fun stopMoment(id: Long, end: Instant)
+    suspend fun resumeMoment(id: Long)
     suspend fun delete(id: Long): LogItem?
     suspend fun restore(item: LogItem)
     suspend fun allLogs(): List<LogItem>
+    suspend fun importLogs(entries: List<ImportedLog>): ImportSummary
 
     /** Creates a tag, or returns the existing one with the same (case-insensitive) name. */
     suspend fun addTag(name: String, color: Int): Tag
@@ -69,6 +74,11 @@ class RoomLogRepository @Inject constructor(
         surfaceRefresher.refresh()
     }
 
+    override suspend fun resumeMoment(id: Long) {
+        logDao.clearEndTime(id)
+        surfaceRefresher.refresh()
+    }
+
     override suspend fun delete(id: Long): LogItem? {
         val existing = logDao.getById(id)?.toDomain() ?: return null
         logDao.delete(id)
@@ -93,6 +103,57 @@ class RoomLogRepository @Inject constructor(
     }
 
     override suspend fun allLogs(): List<LogItem> = logDao.getAll().map { it.toDomain() }
+
+    override suspend fun importLogs(entries: List<ImportedLog>): ImportSummary {
+        if (entries.isEmpty()) return ImportSummary(0, 0)
+        val existingKeys = logDao.getAll().mapTo(HashSet()) { row ->
+            DedupKey(row.log.type, row.log.title, row.log.startTime, row.log.endTime)
+        }
+        val tagIdsByLower = tagDao.getAll().associateTo(HashMap()) { it.name.lowercase() to it.id }
+        var imported = 0
+        var duplicates = 0
+        val nowMillis = clock.millis()
+
+        for (entry in entries) {
+            val startMillis = entry.start.toEpochMilli()
+            val endMillis = entry.end?.toEpochMilli()
+            val key = DedupKey(entry.type, entry.title, startMillis, endMillis)
+            if (!existingKeys.add(key)) {
+                duplicates++
+                continue
+            }
+            val resolvedTags = entry.tagNames.map { tagName ->
+                tagIdsByLower.getOrPut(tagName.lowercase()) {
+                    val color = IMPORT_TAG_COLORS[tagIdsByLower.size % IMPORT_TAG_COLORS.size]
+                    tagDao.insert(TagEntity(name = tagName, color = color))
+                }
+            }
+            logDao.saveWithTags(
+                LogEntity(
+                    type = entry.type,
+                    title = entry.title,
+                    description = entry.description,
+                    startTime = startMillis,
+                    endTime = endMillis,
+                    createdAt = nowMillis,
+                ),
+                resolvedTags,
+            )
+            imported++
+        }
+        if (imported > 0) surfaceRefresher.refresh()
+        return ImportSummary(imported = imported, duplicates = duplicates)
+    }
+
+    private data class DedupKey(val type: LogType, val title: String, val start: Long, val end: Long?)
+
+    companion object {
+        private val IMPORT_TAG_COLORS = intArrayOf(
+            0xFFE57373.toInt(), 0xFFFFB74D.toInt(), 0xFFFFD54F.toInt(), 0xFF81C784.toInt(),
+            0xFF4DB6AC.toInt(), 0xFF64B5F6.toInt(), 0xFF9575CD.toInt(), 0xFFF06292.toInt(),
+            0xFF90A4AE.toInt(),
+        )
+    }
 
     override suspend fun addTag(name: String, color: Int): Tag {
         val clean = name.trim().take(48)

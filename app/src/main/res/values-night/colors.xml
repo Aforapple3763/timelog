@@ -1,12 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark mode widget fallback colors for Android 10 & 11 (API 29-30) -->
 <resources>
-    <color name="widget_bg">#1B1E24</color>
-    <color name="widget_card">#262A32</color>
-    <color name="widget_primary">#B1C5FF</color>
-    <color name="widget_on_primary">#0A2C6F</color>
-    <color name="widget_tonal">#284388</color>
-    <color name="widget_on_tonal">#DAE2FF</color>
-    <color name="widget_text">#E3E6EC</color>
-    <color name="widget_muted">#9BA1AE</color>
+    <color name="widget_bg">#1D1B20</color>
+    <color name="widget_card">#2B2930</color>
+    <color name="widget_text">#E6E0E9</color>
+    <color name="widget_muted">#CAC4D0</color>
+
+    <!-- Default accent (Purple dark) -->
+    <color name="widget_primary">#D0BCFF</color>
+    <color name="widget_on_primary">#381E72</color>
+    <color name="widget_tonal">#4F378B</color>
+    <color name="widget_on_tonal">#EADDFF</color>
+
+    <!-- Per-accent widget pill colors (dark) -->
+    <color name="widget_primary_purple">#D0BCFF</color>
+    <color name="widget_on_primary_purple">#381E72</color>
+    <color name="widget_tonal_purple">#4F378B</color>
+    <color name="widget_on_tonal_purple">#EADDFF</color>
+
+    <color name="widget_primary_blue">#ADC6FF</color>
+    <color name="widget_on_primary_blue">#002E69</color>
+    <color name="widget_tonal_blue">#14448F</color>
+    <color name="widget_on_tonal_blue">#D8E2FF</color>
+
+    <color name="widget_primary_green">#9BD4B4</color>
+    <color name="widget_on_primary_green">#003824</color>
+    <color name="widget_tonal_green">#105138</color>
+    <color name="widget_on_tonal_green">#B7F1D0</color>
+
+    <color name="widget_primary_red">#FFB4AA</color>
+    <color name="widget_on_primary_red">#690005</color>
+    <color name="widget_tonal_red">#931A13</color>
+    <color name="widget_on_tonal_red">#FFDAD5</color>
+
+    <color name="widget_primary_amber">#FFB870</color>
+    <color name="widget_on_primary_amber">#4E2600</color>
+    <color name="widget_tonal_amber">#733F00</color>
+    <color name="widget_on_tonal_amber">#FFDDB8</color>
 </resources>

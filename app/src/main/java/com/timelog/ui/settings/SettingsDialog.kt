@@ -7,11 +7,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +32,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -56,15 +62,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timelog.R
+import com.timelog.data.AppAccent
 import com.timelog.data.AppSettings
 import com.timelog.data.ThemeMode
 import com.timelog.domain.SavedPlace
@@ -73,6 +82,7 @@ import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.ExpressiveChoiceRow
 import com.timelog.ui.theme.MonoTimeStyle
 import com.timelog.ui.theme.TagPalette
+import com.timelog.ui.theme.swatchColor
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
@@ -96,11 +106,13 @@ fun SettingsDialog(
     onTestPlace: (SavedPlace) -> Unit,
     onPermissionsUpdated: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
+    onAccent: (AppAccent) -> Unit,
     onUse24h: (Boolean) -> Unit,
     onAddTag: (String, Int) -> Unit,
     onUpdateTag: (Tag) -> Unit,
     onDeleteTag: (Tag) -> Unit,
     onExport: (Uri) -> Unit,
+    onImport: (Uri) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var editingTag by remember { mutableStateOf<Tag?>(null) }
@@ -113,6 +125,9 @@ fun SettingsDialog(
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let(onExport)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(onImport)
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true) locGranted = true
@@ -271,6 +286,59 @@ fun SettingsDialog(
                         onSelect = onThemeMode,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                    Text(
+                        "Accent",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        AppAccent.entries.forEach { accent ->
+                            val selected = settings.accent == accent
+                            val swatch = accent.swatchColor()
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.RadioButton) { onAccent(accent) }
+                                    .padding(vertical = 6.dp)
+                                    .testTag("accent_${accent.name.lowercase()}"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .then(
+                                            if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            else Modifier,
+                                        )
+                                        .padding(if (selected) 3.dp else 0.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Outlined.Check,
+                                            contentDescription = "${accent.label} selected",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    accent.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth().clickable { onUse24h(!settings.use24h) }.padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -282,15 +350,38 @@ fun SettingsDialog(
 
                 // Data & Privacy card
                 SettingsCard(title = "Data & Privacy") {
-                    OutlinedButton(
-                        onClick = { exportLauncher.launch("timelog-${LocalDate.now()}.csv") },
-                        enabled = logCount > 0,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(Icons.Outlined.FileDownload, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (logCount == 1) "Export 1 log as CSV" else "Export $logCount logs as CSV")
+                        OutlinedButton(
+                            onClick = { exportLauncher.launch("timelog-${LocalDate.now()}.csv") },
+                            enabled = logCount > 0,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).testTag("export_csv"),
+                        ) {
+                            Icon(Icons.Outlined.FileDownload, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export CSV", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).testTag("import_csv"),
+                        ) {
+                            Icon(Icons.Outlined.FileUpload, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import CSV", maxLines = 1)
+                        }
                     }
+                    Text(
+                        if (logCount == 1) "1 log saved" else "$logCount logs saved",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
                     Row(
                         Modifier
                             .fillMaxWidth()

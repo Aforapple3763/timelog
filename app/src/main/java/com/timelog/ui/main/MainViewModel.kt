@@ -3,6 +3,7 @@ package com.timelog.ui.main
 import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.timelog.data.AppAccent
 import com.timelog.data.AppSettings
 import com.timelog.data.DocumentWriter
 import com.timelog.data.LogRepository
@@ -11,6 +12,7 @@ import com.timelog.data.SettingsRepository
 import com.timelog.data.ThemeMode
 import com.timelog.data.db.LogType
 import com.timelog.domain.CsvExporter
+import com.timelog.domain.CsvImporter
 import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.DaySection
 import com.timelog.domain.InsightsCalculator
@@ -44,6 +46,7 @@ import javax.inject.Inject
 data class MainUiState(
     val loading: Boolean = true,
     val allLogs: List<LogItem> = emptyList(),
+    val runningLogs: List<LogItem> = emptyList(),
     val sections: List<DaySection> = emptyList(),
     val totalCount: Int = 0,
     val todayGlance: TodayGlance = TodayGlance(0, 0, 0, false, 0, List(7) { 0f }, List(7) { "" }),
@@ -69,6 +72,8 @@ sealed interface DialogState {
 
 sealed interface UiEvent {
     data class Deleted(val item: LogItem) : UiEvent
+    data class Stopped(val item: LogItem) : UiEvent
+    data class Repeated(val id: Long, val title: String, val isSession: Boolean) : UiEvent
     data class Message(val text: String) : UiEvent
 }
 
@@ -102,10 +107,12 @@ class MainViewModel @Inject constructor(
         val zone = ZoneId.systemDefault()
         val nowInstant = clock.instant()
         val visible = logs.applyFilter(cleanFilter, now = nowInstant, zone = zone)
+        val (running, finished) = visible.partition { it.isRunning }
         MainUiState(
             loading = false,
             allLogs = logs,
-            sections = visible.groupByDay(zone),
+            runningLogs = running.sortedByDescending { it.start },
+            sections = finished.groupByDay(zone),
             totalCount = logs.size,
             todayGlance = InsightsCalculator.todayGlance(logs, now = nowInstant, zone = zone),
             tags = tags,
@@ -152,7 +159,35 @@ class MainViewModel @Inject constructor(
     }
 
     fun stopMoment(item: LogItem) {
-        viewModelScope.launch { repository.stopMoment(item.id, maxOf(clock.instant(), item.start)) }
+        viewModelScope.launch {
+            repository.stopMoment(item.id, maxOf(clock.instant(), item.start))
+            _events.send(UiEvent.Stopped(item))
+        }
+    }
+
+    fun resumeMoment(id: Long) {
+        viewModelScope.launch { repository.resumeMoment(id) }
+    }
+
+    fun repeatLog(item: LogItem) {
+        viewModelScope.launch {
+            val newId = repository.save(
+                LogDraft(
+                    type = item.type,
+                    title = item.title,
+                    description = item.description,
+                    start = clock.instant(),
+                    end = null,
+                    tagIds = item.tags.mapTo(HashSet()) { it.id },
+                ),
+            )
+            if (_dialog.value is DialogState.EditLog) closeDialog()
+            _events.send(UiEvent.Repeated(newId, item.title, item.isMoment))
+        }
+    }
+
+    fun undoRepeat(id: Long) {
+        viewModelScope.launch { repository.delete(id) }
     }
 
     fun delete(id: Long) {
@@ -246,6 +281,7 @@ class MainViewModel @Inject constructor(
 
     // --- settings ---------------------------------------------------------------------------
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    fun setAccent(accent: AppAccent) = viewModelScope.launch { settingsRepository.setAccent(accent) }
     fun setUse24h(value: Boolean) = viewModelScope.launch { settingsRepository.setUse24h(value) }
 
     fun exportCsv(uri: String) {
@@ -260,6 +296,38 @@ class MainViewModel @Inject constructor(
             _events.send(
                 UiEvent.Message(
                     result.fold({ if (it == 1) "Exported 1 log" else "Exported $it logs" }, { "Export failed: ${it.message}" }),
+                ),
+            )
+        }
+    }
+
+    fun importCsv(uri: String) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val text = documentWriter.readText(uri)
+                val parsed = CsvImporter.parse(text)
+                val summary = repository.importLogs(parsed.entries)
+                summary to parsed.skippedRows
+            }
+            closeDialog()
+            _events.send(
+                UiEvent.Message(
+                    result.fold(
+                        onSuccess = { (summary, skipped) ->
+                            when {
+                                summary.imported == 0 && summary.duplicates > 0 ->
+                                    "All ${summary.duplicates} logs already exist"
+                                summary.imported == 0 ->
+                                    "No valid logs found in CSV"
+                                else -> buildString {
+                                    append(if (summary.imported == 1) "Imported 1 log" else "Imported ${summary.imported} logs")
+                                    if (summary.duplicates > 0) append(" (${summary.duplicates} skipped as duplicates)")
+                                    else if (skipped > 0) append(" ($skipped invalid skipped)")
+                                }
+                            }
+                        },
+                        onFailure = { "Import failed: ${it.message}" },
+                    ),
                 ),
             )
         }

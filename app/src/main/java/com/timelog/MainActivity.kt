@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            TimeLogTheme(themeMode = themeMode) {
+            TimeLogTheme(themeMode = themeMode, accent = state.settings.accent) {
                 MainScreen(viewModel)
             }
         }

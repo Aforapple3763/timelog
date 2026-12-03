@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,6 +98,7 @@ fun LogDialog(
     onCreateTag: suspend (name: String, color: Int) -> Tag?,
     onSave: (LogDraft) -> Unit,
     onDelete: (Long) -> Unit,
+    onRepeat: ((LogItem) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var type by rememberSaveable { mutableStateOf(editing?.type ?: initialType) }
@@ -307,6 +309,18 @@ fun LogDialog(
                 if (editing != null) {
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                    }
+                    if (!editing.isRunning && onRepeat != null) {
+                        TextButton(
+                            onClick = {
+                                keyboard?.hide()
+                                onRepeat(editing)
+                            },
+                        ) {
+                            Icon(Icons.Outlined.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (editing.isMoment) "Start again" else "Log again")
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))

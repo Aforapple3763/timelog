@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
@@ -110,6 +111,23 @@ fun MainScreen(viewModel: MainViewModel) {
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.restore(event.item)
                 }
+                is UiEvent.Stopped -> {
+                    val result = snackbar.showSnackbar(
+                        message = "Stopped \"${event.item.title}\"",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.resumeMoment(event.item.id)
+                }
+                is UiEvent.Repeated -> {
+                    val verb = if (event.isSession) "Started" else "Logged"
+                    val result = snackbar.showSnackbar(
+                        message = "$verb \"${event.title}\"",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoRepeat(event.id)
+                }
             }
         }
     }
@@ -125,6 +143,7 @@ fun MainScreen(viewModel: MainViewModel) {
         onAddType = { viewModel.openNewLog(type = it) },
         onOpen = viewModel::openEdit,
         onStop = viewModel::stopMoment,
+        onRepeat = viewModel::repeatLog,
         onDelete = { viewModel.delete(it.id) },
     )
 
@@ -155,6 +174,7 @@ fun MainScreen(viewModel: MainViewModel) {
             onCreateTag = viewModel::createTag,
             onSave = viewModel::save,
             onDelete = { viewModel.delete(it) },
+            onRepeat = viewModel::repeatLog,
             onDismiss = viewModel::closeDialog,
         )
         DialogState.Filter -> FilterDialog(
@@ -184,11 +204,13 @@ fun MainScreen(viewModel: MainViewModel) {
             onTestPlace = viewModel::testPlaceNotification,
             onPermissionsUpdated = { viewModel.syncAllGeofences(silentIfNoPermission = true) },
             onThemeMode = { viewModel.setThemeMode(it) },
+            onAccent = { viewModel.setAccent(it) },
             onUse24h = { viewModel.setUse24h(it) },
             onAddTag = viewModel::addTag,
             onUpdateTag = viewModel::updateTag,
             onDeleteTag = viewModel::deleteTag,
             onExport = { viewModel.exportCsv(it.toString()) },
+            onImport = { viewModel.importCsv(it.toString()) },
             onDismiss = viewModel::closeDialog,
         )
     }
@@ -207,6 +229,7 @@ fun MainContent(
     onAddType: (LogType) -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
+    onRepeat: (LogItem) -> Unit,
     onDelete: (LogItem) -> Unit,
 ) {
     var fabExpanded by remember { mutableStateOf(false) }
@@ -218,12 +241,13 @@ fun MainContent(
                     query = state.filter.query,
                     onQueryChange = onQueryChange,
                     hasFilters = state.filter.hasFilters,
+                    onInsightsClick = onInsightsClick,
                     onFilterClick = onFilterClick,
                     onSettingsClick = onSettingsClick,
                 )
             },
             snackbarHost = {
-                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 84.dp))
+                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 96.dp))
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
@@ -237,13 +261,13 @@ fun MainContent(
                         title = "No logs yet",
                         body = "Tap + to start a Session or log a Moment,\nlike \"Reached home\".",
                     )
-                    state.sections.isEmpty() -> EmptyState(
+                    state.runningLogs.isEmpty() && state.sections.isEmpty() -> EmptyState(
                         illustration = R.drawable.ill_empty_search,
                         title = "No matching logs",
                         body = "Try a different search or filter.",
                         action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
                     )
-                    else -> LogList(state, onInsightsClick, onOpen, onStop, onDelete)
+                    else -> LogList(state, onInsightsClick, onOpen, onStop, onRepeat, onDelete)
                 }
             }
         }
@@ -308,6 +332,7 @@ private fun TopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     hasFilters: Boolean,
+    onInsightsClick: () -> Unit,
     onFilterClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -317,7 +342,7 @@ private fun TopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -326,22 +351,23 @@ private fun TopBar(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
-                Modifier.fillMaxSize().padding(start = 16.dp, end = if (query.isNotEmpty()) 4.dp else 16.dp),
+                Modifier.fillMaxSize().padding(start = 14.dp, end = if (query.isNotEmpty()) 4.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     Icons.Outlined.Search,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
                             "Search logs",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                     BasicTextField(
@@ -358,6 +384,22 @@ private fun TopBar(
                         Icon(Icons.Outlined.Close, "Clear search", modifier = Modifier.size(20.dp))
                     }
                 }
+            }
+        }
+
+        Surface(
+            onClick = onInsightsClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.size(controlSize).testTag("insights_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.ic_insights_chart),
+                    contentDescription = "Summary",
+                    modifier = Modifier.size(21.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
 
@@ -492,6 +534,7 @@ private fun LogList(
     onInsightsClick: () -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
+    onRepeat: (LogItem) -> Unit,
     onDelete: (LogItem) -> Unit,
 ) {
     val today = LocalDate.now()
@@ -508,6 +551,43 @@ private fun LogList(
                 }
             }
         }
+        if (state.runningLogs.isNotEmpty()) {
+            item(key = "running-header", contentType = "header") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 6.dp, start = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "RUNNING",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        if (state.runningLogs.size == 1) "1 live" else "${state.runningLogs.size} live",
+                        style = MonoTimeStyle,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            val runningCount = state.runningLogs.size
+            state.runningLogs.forEachIndexed { idx, item ->
+                item(key = item.id, contentType = "log") {
+                    SwipeableLogRow(
+                        item = item,
+                        use24h = state.settings.use24h,
+                        shape = groupedCardShape(idx, runningCount),
+                        onOpen = { onOpen(item) },
+                        onStop = { onStop(item) },
+                        onRepeat = { onRepeat(item) },
+                        onDelete = { onDelete(item) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
         state.sections.forEachIndexed { sectionIdx, section ->
             item(key = "day-${section.date}", contentType = "header") {
                 val dayMins = section.items.filter { it.isMoment }.sumOf { it.duration(now)?.toMinutes() ?: 0L }
@@ -518,7 +598,12 @@ private fun LogList(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = if (sectionIdx == 0) 4.dp else 18.dp, bottom = 6.dp, start = 6.dp, end = 6.dp),
+                        .padding(
+                            top = if (sectionIdx == 0 && state.runningLogs.isEmpty()) 4.dp else 18.dp,
+                            bottom = 6.dp,
+                            start = 6.dp,
+                            end = 6.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -537,44 +622,96 @@ private fun LogList(
             val count = section.items.size
             section.items.forEachIndexed { idx, item ->
                 item(key = item.id, contentType = "log") {
-                    val cardShape = groupedCardShape(idx, count)
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            if (value == SwipeToDismissBoxValue.EndToStart) {
-                                onDelete(item)
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                    )
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
+                    SwipeableLogRow(
+                        item = item,
+                        use24h = state.settings.use24h,
+                        shape = groupedCardShape(idx, count),
+                        onOpen = { onOpen(item) },
+                        onStop = { onStop(item) },
+                        onRepeat = { onRepeat(item) },
+                        onDelete = { onDelete(item) },
                         modifier = Modifier.animateItem(),
-                        backgroundContent = {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.errorContainer, cardShape)
-                                    .padding(horizontal = 24.dp),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
-                            }
-                        },
-                    ) {
-                        LogCard(
-                            item = item,
-                            use24h = state.settings.use24h,
-                            shape = cardShape,
-                            onClick = { onOpen(item) },
-                            onStop = { onStop(item) },
-                        )
-                    }
+                    )
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableLogRow(
+    item: LogItem,
+    use24h: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+    onRepeat: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val allowRepeat = !item.isRunning
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    true
+                }
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    if (allowRepeat) onRepeat()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = allowRepeat,
+        modifier = modifier,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            if (dir == SwipeToDismissBoxValue.StartToEnd && allowRepeat) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primaryContainer, shape)
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Replay,
+                        contentDescription = if (item.isMoment) "Start again" else "Log again",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (item.isMoment) "Start again" else "Log again",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.errorContainer, shape)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
+        },
+    ) {
+        LogCard(
+            item = item,
+            use24h = use24h,
+            shape = shape,
+            onClick = onOpen,
+            onStop = onStop,
+        )
     }
 }
 

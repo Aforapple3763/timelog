@@ -1,13 +1,17 @@
 package com.timelog.ui.main
 
+import com.timelog.data.AppAccent
 import com.timelog.data.AppSettings
 import com.timelog.data.DocumentWriter
+import com.timelog.data.ImportSummary
 import com.timelog.data.LogRepository
 import com.timelog.data.PlaceRepository
 import com.timelog.data.SettingsRepository
 import com.timelog.data.ThemeMode
 import com.timelog.data.db.LogType
+import com.timelog.domain.CsvExporter
 import com.timelog.domain.DateRangeFilter
+import com.timelog.domain.ImportedLog
 import com.timelog.domain.LogDraft
 import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
@@ -83,12 +87,76 @@ class MainViewModelTest {
         assertTrue(repo.items.value.isEmpty())
     }
 
-    @Test fun `stop sets point B on a running moment`() = runTest {
+    @Test fun `stop sets point B on a running moment and can be undone`() = runTest {
         vm.save(draft(LogType.MOMENT, "Study"))
         val running = repo.items.value.single()
         assertTrue(running.isRunning)
         vm.stopMoment(running)
         assertEquals(now, repo.items.value.single().end)
+        val stopped = vm.events.first() as UiEvent.Stopped
+        vm.resumeMoment(stopped.item.id)
+        assertTrue(repo.items.value.single().isRunning)
+    }
+
+    @Test fun `overnight running sessions are pinned to runningLogs above day sections`() = runTest {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        vm.save(draft(LogType.MOMENT, "Overnight work", start = now.minusSeconds(24 * 3600), end = null))
+        vm.save(draft(LogType.THING, "Morning coffee", start = now))
+        assertEquals(listOf("Overnight work"), vm.state.value.runningLogs.map { it.title })
+        assertEquals(listOf("Morning coffee"), vm.state.value.sections.flatMap { it.items }.map { it.title })
+    }
+
+    @Test fun `repeat log creates a fresh entry at now and supports undo`() = runTest {
+        val tag = vm.createTag("Focus", 0)!!
+        vm.save(
+            LogDraft(
+                type = LogType.MOMENT,
+                title = "Deep work",
+                description = "Chapter 4",
+                start = now.minusSeconds(7200),
+                end = now.minusSeconds(3600),
+                tagIds = setOf(tag.id),
+            ),
+        )
+        val finished = repo.items.value.single()
+        vm.repeatLog(finished)
+        assertEquals(2, repo.items.value.size)
+        val repeated = vm.events.first() as UiEvent.Repeated
+        val newest = repo.items.value.first { it.id == repeated.id }
+        assertEquals("Deep work", newest.title)
+        assertEquals("Chapter 4", newest.description)
+        assertEquals(now, newest.start)
+        assertTrue(newest.isRunning)
+        assertEquals(listOf(tag), newest.tags)
+
+        vm.undoRepeat(repeated.id)
+        assertEquals(1, repo.items.value.size)
+    }
+
+    @Test fun `import csv restores logs, deduplicates re-imports, and updates default purple accent`() = runTest {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        assertEquals(AppAccent.PURPLE, vm.state.value.settings.accent)
+        vm.setAccent(AppAccent.RED)
+        assertEquals(AppAccent.RED, vm.state.value.settings.accent)
+
+        val csv = CsvExporter.toCsv(
+            listOf(
+                LogItem(1, LogType.THING, "Reached home", null, now, null, listOf(Tag(1, "Travel", 0)), now),
+            ),
+            ZoneId.of("UTC"),
+        )
+        val writer = FakeWriter(nextReadText = csv)
+        val importVm = MainViewModel(repo, places, settings, writer, geofences, clock)
+        importVm.openSettings()
+        importVm.importCsv("content://test/backup.csv")
+        assertEquals(DialogState.None, importVm.dialog.value)
+        assertEquals(UiEvent.Message("Imported 1 log"), importVm.events.first())
+        assertEquals(1, repo.items.value.size)
+
+        // Second import skips duplicate cleanly
+        importVm.importCsv("content://test/backup.csv")
+        assertEquals(UiEvent.Message("All 1 logs already exist"), importVm.events.first())
+        assertEquals(1, repo.items.value.size)
     }
 
     @Test fun `delete can be undone`() = runTest {
@@ -153,6 +221,9 @@ private class FakeLogRepository(private val clock: Clock) : LogRepository {
     override suspend fun stopMoment(id: Long, end: Instant) =
         items.update { l -> l.map { if (it.id == id) it.copy(end = end) else it } }
 
+    override suspend fun resumeMoment(id: Long) =
+        items.update { l -> l.map { if (it.id == id) it.copy(end = null) else it } }
+
     override suspend fun delete(id: Long): LogItem? {
         val found = items.value.find { it.id == id } ?: return null
         items.update { l -> l - found }
@@ -161,6 +232,24 @@ private class FakeLogRepository(private val clock: Clock) : LogRepository {
 
     override suspend fun restore(item: LogItem) = items.update { it + item }
     override suspend fun allLogs() = items.value
+
+    override suspend fun importLogs(entries: List<ImportedLog>): ImportSummary {
+        var imported = 0
+        var duplicates = 0
+        for (e in entries) {
+            val dup = items.value.any { it.type == e.type && it.title == e.title && it.start == e.start && it.end == e.end }
+            if (dup) {
+                duplicates++
+                continue
+            }
+            val tags = e.tagNames.map { name ->
+                tagList.value.find { it.name.equals(name, ignoreCase = true) } ?: addTag(name, 0)
+            }
+            save(LogDraft(type = e.type, title = e.title, description = e.description, start = e.start, end = e.end, tagIds = tags.mapTo(HashSet()) { it.id }))
+            imported++
+        }
+        return ImportSummary(imported, duplicates)
+    }
 
     override suspend fun addTag(name: String, color: Int): Tag =
         Tag(nextId++, name, color).also { t -> tagList.update { it + t } }
@@ -190,14 +279,16 @@ private class FakeSettingsRepository : SettingsRepository {
     private val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
     override suspend fun setThemeMode(mode: ThemeMode) = state.update { it.copy(themeMode = mode) }
+    override suspend fun setAccent(accent: AppAccent) = state.update { it.copy(accent = accent) }
     override suspend fun setUse24h(value: Boolean) = state.update { it.copy(use24h = value) }
 }
 
-private class FakeWriter : DocumentWriter {
+private class FakeWriter(var nextReadText: String = "") : DocumentWriter {
     var lastText: String? = null
     override suspend fun writeText(uri: String, text: String) {
         lastText = text
     }
+    override suspend fun readText(uri: String): String = nextReadText
 }
 
 private class FakeGeofenceController : GeofenceController {
