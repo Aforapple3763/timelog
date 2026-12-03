@@ -86,3 +86,45 @@ data class LogDraft(
         const val MAX_DESCRIPTION_LENGTH = 2000
     }
 }
+
+/** Aggregated past title with frequency, recency, and last-used tags for while-typing autocomplete. */
+data class TitleSuggestion(
+    val title: String,
+    val count: Int,
+    val lastUsed: Instant,
+    val lastTagIds: Set<Long>,
+)
+
+/** Builds deduplicated title suggestions across the full history for a given [LogType]. */
+fun List<LogItem>.buildTitleSuggestions(type: LogType): List<TitleSuggestion> =
+    asSequence()
+        .filter { it.type == type && it.title.isNotBlank() }
+        .groupBy { it.title.trim().lowercase() }
+        .values
+        .map { group ->
+            val latest = group.maxWith(compareBy<LogItem> { it.start }.thenBy { it.createdAt })
+            TitleSuggestion(
+                title = latest.title.trim(),
+                count = group.size,
+                lastUsed = latest.start,
+                lastTagIds = latest.tags.mapTo(HashSet()) { it.id },
+            )
+        }
+        .sortedWith(compareByDescending<TitleSuggestion> { it.count }.thenByDescending { it.lastUsed })
+
+/** Returns up to [limit] autocomplete matches while typing, prioritizing prefix matches, frequency, and recency. */
+fun List<TitleSuggestion>.matchQuery(query: String, limit: Int = 4): List<TitleSuggestion> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
+    return asSequence()
+        .filter { s ->
+            s.title.contains(q, ignoreCase = true) && !s.title.equals(q, ignoreCase = true)
+        }
+        .sortedWith(
+            compareByDescending<TitleSuggestion> { it.title.startsWith(q, ignoreCase = true) }
+                .thenByDescending { it.count }
+                .thenByDescending { it.lastUsed },
+        )
+        .take(limit)
+        .toList()
+}

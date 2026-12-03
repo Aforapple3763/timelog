@@ -1,15 +1,16 @@
 package com.timelog.ui.logdialog
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -32,7 +33,10 @@ import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +44,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,17 +61,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timelog.data.db.LogType
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogDraft
 import com.timelog.domain.LogItem
 import com.timelog.domain.Tag
+import com.timelog.domain.TitleSuggestion
+import com.timelog.domain.matchQuery
+import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.DateTimeField
 import com.timelog.ui.components.ExpressiveChoiceRow
 import com.timelog.ui.components.TagChip
@@ -81,9 +90,9 @@ import java.time.Instant
 /**
  * Compact Material 3 Expressive ModalBottomSheet for creating & editing Sessions and Moments.
  * Uses subtle tonal surface cards to cleanly separate Entry, Time, and Tags without excess whitespace,
- * and replaces the always-open description box with an on-demand "+ Add note" control.
+ * provides a while-typing title autocomplete menu with auto-tag fill, and keeps tags on a single scrollable line.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogDialog(
     editing: LogItem?,
@@ -92,8 +101,8 @@ fun LogDialog(
     prefillTagId: Long? = null,
     now: Instant,
     tags: List<Tag>,
-    recentThingTitles: List<String>,
-    recentMomentTitles: List<String>,
+    sessionSuggestions: List<TitleSuggestion>,
+    momentSuggestions: List<TitleSuggestion>,
     use24h: Boolean,
     onCreateTag: suspend (name: String, color: Int) -> Tag?,
     onSave: (LogDraft) -> Unit,
@@ -170,26 +179,82 @@ fun LogDialog(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Card 1: Title, suggestions, and collapsible "+ Add note"
+                // Card 1: Title with while-typing autocomplete dropdown, and collapsible "+ Add note"
                 SheetSectionCard {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Title") },
-                        placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        isError = showErrors && title.isBlank(),
-                        supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                        modifier = Modifier.fillMaxWidth().testTag("title"),
-                    )
+                    val tagsById = remember(tags) { tags.associateBy { it.id } }
+                    var titleFocused by remember { mutableStateOf(false) }
+                    var dismissedQuery by remember { mutableStateOf<String?>(null) }
+                    val pool = if (type == LogType.THING) momentSuggestions else sessionSuggestions
+                    val matches = remember(pool, title) { pool.matchQuery(title, limit = 4) }
+                    val showAutocomplete = titleFocused && matches.isNotEmpty() && dismissedQuery != title
 
-                    val suggestions = (if (type == LogType.THING) recentThingTitles else recentMomentTitles)
-                        .filter { it != title && (title.isBlank() || it.contains(title.trim(), ignoreCase = true)) }
-                    if (suggestions.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(suggestions) { s -> SuggestionChip(onClick = { title = s }, label = { Text(s) }) }
+                    ExposedDropdownMenuBox(
+                        expanded = showAutocomplete,
+                        onExpandedChange = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = {
+                                title = it
+                                dismissedQuery = null
+                            },
+                            label = { Text("Title") },
+                            placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            isError = showErrors && title.isBlank(),
+                            supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                                .onFocusChanged { titleFocused = it.isFocused }
+                                .testTag("title"),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = showAutocomplete,
+                            onDismissRequest = { dismissedQuery = title },
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ) {
+                            matches.forEach { suggestion ->
+                                val matchedTags = suggestion.lastTagIds.mapNotNull { tagsById[it] }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            suggestion.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = if (matchedTags.isNotEmpty() || suggestion.count > 1) ({
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            matchedTags.take(2).forEach { tag ->
+                                                ColorDot(Color(tag.color), size = 8)
+                                            }
+                                            if (suggestion.count > 1) {
+                                                Text(
+                                                    "×${suggestion.count}",
+                                                    style = MonoTimeStyle,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }) else null,
+                                    onClick = {
+                                        title = suggestion.title
+                                        dismissedQuery = suggestion.title
+                                        if (editing == null && selectedTags.isEmpty() && matchedTags.isNotEmpty()) {
+                                            selectedTags = matchedTags.mapTo(HashSet()) { it.id }
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
 
@@ -416,7 +481,6 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagPicker(
     tags: List<Tag>,
@@ -440,15 +504,45 @@ private fun TagPicker(
         }
     }
 
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tags.forEach { tag -> TagChip(tag, tag.id in selected) { onToggle(tag.id) } }
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        items(tags, key = { it.id }) { tag ->
+            TagChip(tag, tag.id in selected) { onToggle(tag.id) }
+        }
         if (!adding) {
-            InputChip(
-                selected = false,
-                onClick = { adding = true },
-                label = { Text("New tag") },
-                leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) },
-            )
+            item(key = "add-tag") {
+                if (tags.isEmpty()) {
+                    InputChip(
+                        selected = false,
+                        onClick = { adding = true },
+                        label = { Text("New tag") },
+                        leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) },
+                    )
+                } else {
+                    Surface(
+                        onClick = { adding = true },
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("add_tag_compact"),
+                    ) {
+                        Box(
+                            Modifier.height(32.dp).padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = "New tag",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
     if (adding) {

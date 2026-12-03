@@ -2,8 +2,6 @@ package com.timelog.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Stop
@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.timelog.R
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogItem
+import com.timelog.domain.Tag
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.delay
@@ -62,7 +63,7 @@ fun groupedCardShape(index: Int, count: Int): Shape = when {
 }
 
 /** One Material 3 Expressive card in a day's segmented list: Thing (milestone) or Moment (elapsed time). */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LogCard(
     item: LogItem,
@@ -75,7 +76,7 @@ fun LogCard(
     val running = item.isRunning
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp),
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 76.dp),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (running) MaterialTheme.colorScheme.primaryContainer
@@ -84,7 +85,7 @@ fun LogCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = 80.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TypeBadge(item)
@@ -109,28 +110,25 @@ fun LogCard(
                             modifier = Modifier.padding(top = 3.dp),
                         )
                     }
-                    if (item.tags.isNotEmpty()) {
-                        FlowRow(
-                            Modifier.padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            item.tags.forEach { tag ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ColorDot(Color(tag.color), size = 8)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(tag.name, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
                 }
                 if (running) {
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = onStop, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                        Icon(Icons.Outlined.Stop, contentDescription = null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Stop")
+                    Spacer(Modifier.width(10.dp))
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (item.tags.isNotEmpty()) {
+                            TagEndBadge(tags = item.tags, onPrimarySurface = true)
+                        }
+                        Button(onClick = onStop, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                            Icon(Icons.Outlined.Stop, contentDescription = null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Stop")
+                        }
                     }
+                } else if (item.tags.isNotEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    TagEndBadge(tags = item.tags, onPrimarySurface = false)
                 }
             }
             if (running) {
@@ -138,6 +136,44 @@ fun LogCard(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                )
+            }
+        }
+    }
+}
+
+/** Compact right-aligned tag pill keeping the main event title and timestamp uncluttered. */
+@Composable
+private fun TagEndBadge(tags: List<Tag>, onPrimarySurface: Boolean) {
+    val first = tags.first()
+    val extra = tags.size - 1
+    Surface(
+        shape = CircleShape,
+        color = if (onPrimarySurface) MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.widthIn(max = 104.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            ColorDot(Color(first.color), size = 7)
+            Text(
+                text = first.name,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (onPrimarySurface) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (extra > 0) {
+                Text(
+                    text = "+$extra",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
                 )
             }
         }

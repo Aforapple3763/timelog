@@ -3,12 +3,15 @@ package com.timelog.ui.main
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -63,8 +67,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -92,8 +101,6 @@ import java.time.LocalDate
 fun MainScreen(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val dialog by viewModel.dialog.collectAsStateWithLifecycle()
-    val recentThings by viewModel.recentThingTitles.collectAsStateWithLifecycle()
-    val recentMoments by viewModel.recentMomentTitles.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
 
@@ -158,8 +165,8 @@ fun MainScreen(viewModel: MainViewModel) {
             prefillTagId = d.prefillTagId,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
-            recentThingTitles = recentThings,
-            recentMomentTitles = recentMoments,
+            sessionSuggestions = state.sessionSuggestions,
+            momentSuggestions = state.momentSuggestions,
             use24h = state.settings.use24h,
             onCreateTag = viewModel::createTag,
             onSave = viewModel::save,
@@ -170,8 +177,8 @@ fun MainScreen(viewModel: MainViewModel) {
             editing = d.item,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
-            recentThingTitles = recentThings,
-            recentMomentTitles = recentMoments,
+            sessionSuggestions = state.sessionSuggestions,
+            momentSuggestions = state.momentSuggestions,
             use24h = state.settings.use24h,
             onCreateTag = viewModel::createTag,
             onSave = viewModel::save,
@@ -352,7 +359,7 @@ private fun TopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -361,7 +368,7 @@ private fun TopBar(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
-                Modifier.fillMaxSize().padding(start = 14.dp, end = if (query.isNotEmpty()) 4.dp else 14.dp),
+                Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -390,8 +397,35 @@ private fun TopBar(
                     )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.Close, "Clear search", modifier = Modifier.size(20.dp))
+                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            "Clear search",
+                            modifier = Modifier.size(19.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Box(Modifier.size(40.dp)) {
+                    Surface(
+                        onClick = onFilterClick,
+                        shape = CircleShape,
+                        color = if (hasFilters) MaterialTheme.colorScheme.primaryContainer
+                        else Color.Transparent,
+                        modifier = Modifier.fillMaxSize().testTag("filter"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.FilterList,
+                                contentDescription = "Filter",
+                                modifier = Modifier.size(20.dp),
+                                tint = if (hasFilters) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (hasFilters) {
+                        Badge(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
                     }
                 }
             }
@@ -410,29 +444,6 @@ private fun TopBar(
                     modifier = Modifier.size(21.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-
-        Box(Modifier.size(controlSize)) {
-            Surface(
-                onClick = onFilterClick,
-                shape = CircleShape,
-                color = if (hasFilters) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxSize().testTag("filter"),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.FilterList,
-                        contentDescription = "Filter",
-                        modifier = Modifier.size(22.dp),
-                        tint = if (hasFilters) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (hasFilters) {
-                Badge(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
             }
         }
 
@@ -605,6 +616,19 @@ private fun SwipeableLogRow(
     val latestOnRepeat by rememberUpdatedState(onRepeat)
     val latestOnDelete by rememberUpdatedState(onDelete)
     val latestAllowRepeat by rememberUpdatedState(allowRepeat)
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val sysGestures = WindowInsets.systemGestures
+    // Guard outer edge of each card so Android's left/right system back gestures never fight card swipes.
+    val leftEdgeGuardPx = maxOf(
+        with(density) { 28.dp.toPx() },
+        sysGestures.getLeft(density, layoutDirection).toFloat() - with(density) { 16.dp.toPx() },
+    )
+    val rightEdgeGuardPx = maxOf(
+        with(density) { 28.dp.toPx() },
+        sysGestures.getRight(density, layoutDirection).toFloat() - with(density) { 16.dp.toPx() },
+    )
+    var swipeAllowed by remember { mutableStateOf(true) }
     val dismissState = rememberSwipeToDismissBoxState()
     LaunchedEffect(dismissState) {
         snapshotFlow { dismissState.settledValue }
@@ -620,52 +644,72 @@ private fun SwipeableLogRow(
                 }
             }
     }
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = allowRepeat,
-        modifier = modifier,
-        backgroundContent = {
-            val dir = dismissState.dismissDirection
-            if (dir == SwipeToDismissBoxValue.StartToEnd && allowRepeat) {
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.primaryContainer, shape)
-                        .padding(horizontal = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Outlined.Replay,
-                        contentDescription = if (item.isMoment) "Start again" else "Log again",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (item.isMoment) "Start again" else "Log again",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.errorContainer, shape)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
+    Box(
+        modifier = modifier.pointerInput(leftEdgeGuardPx, rightEdgeGuardPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val x = down.position.x
+                val w = size.width.toFloat()
+                val inSafeMiddle = w > (leftEdgeGuardPx + rightEdgeGuardPx) &&
+                    x > leftEdgeGuardPx && x < (w - rightEdgeGuardPx)
+                swipeAllowed = inSafeMiddle
+                if (!inSafeMiddle) {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                    } while (event.changes.any { it.pressed })
+                    swipeAllowed = true
                 }
             }
         },
     ) {
-        LogCard(
-            item = item,
-            use24h = use24h,
-            shape = shape,
-            onClick = onOpen,
-            onStop = onStop,
-        )
+        SwipeToDismissBox(
+            state = dismissState,
+            gesturesEnabled = swipeAllowed,
+            enableDismissFromStartToEnd = allowRepeat && swipeAllowed,
+            enableDismissFromEndToStart = swipeAllowed,
+            backgroundContent = {
+                val dir = dismissState.dismissDirection
+                if (dir == SwipeToDismissBoxValue.StartToEnd && allowRepeat) {
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.primaryContainer, shape)
+                            .padding(horizontal = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Replay,
+                            contentDescription = if (item.isMoment) "Start again" else "Log again",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (item.isMoment) "Start again" else "Log again",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.errorContainer, shape)
+                            .padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+            },
+        ) {
+            LogCard(
+                item = item,
+                use24h = use24h,
+                shape = shape,
+                onClick = onOpen,
+                onStop = onStop,
+            )
+        }
     }
 }
 

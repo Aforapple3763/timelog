@@ -21,8 +21,10 @@ import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
 import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
+import com.timelog.domain.TitleSuggestion
 import com.timelog.domain.TodayGlance
 import com.timelog.domain.applyFilter
+import com.timelog.domain.buildTitleSuggestions
 import com.timelog.domain.groupByDay
 import com.timelog.system.GeofenceController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,6 +54,8 @@ data class MainUiState(
     val todayGlance: TodayGlance = TodayGlance(0, 0, 0, false, 0, List(7) { 0f }, List(7) { "" }),
     val tags: List<Tag> = emptyList(),
     val places: List<SavedPlace> = emptyList(),
+    val sessionSuggestions: List<TitleSuggestion> = emptyList(),
+    val momentSuggestions: List<TitleSuggestion> = emptyList(),
     val filter: LogFilter = LogFilter(),
     val settings: AppSettings = AppSettings(),
 )
@@ -117,15 +121,12 @@ class MainViewModel @Inject constructor(
             todayGlance = InsightsCalculator.todayGlance(logs, now = nowInstant, zone = zone),
             tags = tags,
             places = places,
+            sessionSuggestions = logs.buildTitleSuggestions(LogType.MOMENT),
+            momentSuggestions = logs.buildTitleSuggestions(LogType.THING),
             filter = cleanFilter,
             settings = settings,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MainUiState())
-
-    val recentThingTitles: StateFlow<List<String>> = repository.recentTitles(LogType.THING)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val recentMomentTitles: StateFlow<List<String>> = repository.recentTitles(LogType.MOMENT)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun now(): Instant = clock.instant()
 

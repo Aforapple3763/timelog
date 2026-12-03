@@ -167,4 +167,24 @@ class DomainTest {
         val longTitle = LogDraft(type = LogType.THING, title = "a".repeat(200), description = null, start = now, end = null, tagIds = emptySet())
         assertTrue(longTitle.validate()!!.contains("too long"))
     }
+
+    @Test fun `title autocomplete ranks prefix and frequency and remembers last-used tags`() {
+        val logs = listOf(
+            moment(1, "System study", at(2026, 11, 20, 9, 0), at(2026, 11, 20, 10, 0), listOf(work)),
+            moment(2, "Study math", at(2026, 11, 25, 9, 0), at(2026, 11, 25, 10, 0), listOf(work)),
+            moment(3, "Study math", at(2026, 11, 28, 9, 0), at(2026, 11, 28, 10, 0), listOf(travel)),
+            moment(4, "Study physics", at(2026, 11, 29, 9, 0), at(2026, 11, 29, 10, 0)),
+            thing(5, "Study note", at(2026, 12, 1, 9, 0)),
+        )
+        val suggestions = logs.buildTitleSuggestions(LogType.MOMENT)
+        // Empty query stays quiet
+        assertTrue(suggestions.matchQuery("").isEmpty())
+        // Typing "stu" prioritizes prefix matches ("Study math" x2 first, then "Study physics", then contains "System study")
+        val matches = suggestions.matchQuery("stu")
+        assertEquals(listOf("Study math", "Study physics", "System study"), matches.map { it.title })
+        assertEquals(2, matches.first().count)
+        assertEquals(setOf(travel.id), matches.first().lastTagIds)
+        // Exact match hides itself so the dropdown closes cleanly once picked
+        assertTrue(suggestions.matchQuery("study math").none { it.title == "Study math" })
+    }
 }
