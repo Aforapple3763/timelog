@@ -1,6 +1,5 @@
 package com.timelog.ui.filter
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -70,7 +69,6 @@ fun FilterDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.testTag("filter_dialog"),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -78,7 +76,7 @@ fun FilterDialog(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Filter logs", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("Filter logs", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
             }
 
@@ -186,9 +184,8 @@ private fun Long.toUtcDate() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC)
 @Composable
 private fun FilterCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

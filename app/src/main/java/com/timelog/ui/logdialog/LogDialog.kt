@@ -1,8 +1,6 @@
 package com.timelog.ui.logdialog
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -45,6 +43,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
@@ -134,7 +132,6 @@ fun LogDialog(
     ModalBottomSheet(
         onDismissRequest = close,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.testTag("log_dialog"),
     ) {
         Column(
@@ -150,7 +147,7 @@ fun LogDialog(
             ) {
                 Text(
                     if (editing == null) "New log" else "Edit log",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Close") }
@@ -195,26 +192,18 @@ fun LogDialog(
                     }
 
                     if (!noteOpen) {
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { noteOpen = true }
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
-                                .testTag("add_note_btn"),
-                            verticalAlignment = Alignment.CenterVertically,
+                        TextButton(
+                            onClick = { noteOpen = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("add_note_btn"),
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.StickyNote2,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
-                                "Add note",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Text("Add note")
                         }
                     } else {
                         val noteFocus = remember { FocusRequester() }
@@ -363,9 +352,8 @@ fun LogDialog(
 @Composable
 private fun SheetSectionCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -381,7 +369,7 @@ private fun TimeHeaderRow(label: String, onPickOffsetMinutes: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         SectionLabel(label, Modifier.weight(1f))
         listOf(0 to "Now", 5 to "-5m", 15 to "-15m", 30 to "-30m").forEach { (mins, text) ->
@@ -390,13 +378,14 @@ private fun TimeHeaderRow(label: String, onPickOffsetMinutes: (Int) -> Unit) {
                 shape = CircleShape,
                 color = if (mins == 0) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.minimumInteractiveComponentSize(),
             ) {
                 Text(
                     text,
                     style = MonoTimeStyle,
                     color = if (mins == 0) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                 )
             }
         }
