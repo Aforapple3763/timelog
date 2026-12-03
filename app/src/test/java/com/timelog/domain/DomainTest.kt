@@ -126,15 +126,4 @@ class DomainTest {
         val longTitle = LogDraft(type = LogType.THING, title = "a".repeat(200), description = null, start = now, end = null, tagIds = emptySet())
         assertTrue(longTitle.validate()!!.contains("too long"))
     }
-
-    @Test fun `identicon is deterministic, mirrored and never empty`() {
-        repeat(200) { seed ->
-            val a = Identicon.from(seed.toLong())
-            assertEquals(a, Identicon.from(seed.toLong()))
-            assertTrue(a.hue in 0f..360f)
-            assertTrue(a.cells.any { it })
-            for (r in 0 until 5) for (c in 0 until 5) assertEquals(a.isFilled(r, c), a.isFilled(r, 4 - c))
-        }
-        assertFalse(Identicon.from(1) == Identicon.from(2))
-    }
 }

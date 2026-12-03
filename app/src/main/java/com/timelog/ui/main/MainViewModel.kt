@@ -120,10 +120,6 @@ class MainViewModel @Inject constructor(
     val recentMomentTitles: StateFlow<List<String>> = repository.recentTitles(LogType.MOMENT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    init {
-        viewModelScope.launch { settingsRepository.ensureAvatarSeed() }
-    }
-
     fun now(): Instant = clock.instant()
 
     // --- popups & deep links ----------------------------------------------------------------
@@ -249,7 +245,6 @@ class MainViewModel @Inject constructor(
     }
 
     // --- settings ---------------------------------------------------------------------------
-    fun regenerateAvatar() = viewModelScope.launch { settingsRepository.regenerateAvatar() }
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     fun setUse24h(value: Boolean) = viewModelScope.launch { settingsRepository.setUse24h(value) }
 

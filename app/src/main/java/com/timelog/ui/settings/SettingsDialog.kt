@@ -26,15 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -72,7 +71,6 @@ import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.ExpressiveChoiceRow
-import com.timelog.ui.components.IdenticonAvatar
 import com.timelog.ui.theme.MonoTimeStyle
 import com.timelog.ui.theme.TagPalette
 import kotlinx.coroutines.launch
@@ -81,7 +79,7 @@ import java.util.Locale
 
 private const val PRIVACY_POLICY_URL = "https://aforapple3763.github.io/timelog/privacy.html"
 
-/** Material 3 Expressive ModalBottomSheet for Settings: avatar, tags, places, theme & CSV export. */
+/** Material 3 Expressive ModalBottomSheet for Settings: tags, places, theme, CSV export & privacy. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
@@ -97,7 +95,6 @@ fun SettingsDialog(
     onDeletePlace: (SavedPlace) -> Unit,
     onTestPlace: (SavedPlace) -> Unit,
     onPermissionsUpdated: () -> Unit,
-    onRegenerateAvatar: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onUse24h: (Boolean) -> Unit,
     onAddTag: (String, Int) -> Unit,
@@ -147,23 +144,6 @@ fun SettingsDialog(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Account card
-                SettingsCard {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IdenticonAvatar(settings.avatarSeed, size = 58.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Your avatar", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Generated automatically. All logs stay on this device.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = onRegenerateAvatar) { Icon(Icons.Outlined.Refresh, "New avatar") }
-                    }
-                }
-
                 // Tags card
                 SettingsCard(title = "Tags") {
                     tags.forEach { tag ->
@@ -323,12 +303,12 @@ fun SettingsDialog(
                         Icon(Icons.Outlined.PrivacyTip, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(12.dp))
                         Text("Privacy Policy", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Icon(Icons.Outlined.OpenInNew, "Open privacy policy", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open privacy policy", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
 
                 Text(
-                    "Timelog 1.2.2 · Offline-only",
+                    "Timelog 1.2.2",
                     style = MonoTimeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

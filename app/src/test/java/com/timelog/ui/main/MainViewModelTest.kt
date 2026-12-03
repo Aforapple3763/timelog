@@ -62,10 +62,6 @@ class MainViewModelTest {
     private fun draft(type: LogType, title: String, start: Instant = now.minusSeconds(3600), end: Instant? = null) =
         LogDraft(type = type, title = title, description = null, start = start, end = end, tagIds = emptySet())
 
-    @Test fun `first launch generates an avatar`() = runTest {
-        assertNotNull(settings.settings.first().avatarSeed)
-    }
-
     @Test fun `saved logs appear grouped and filterable`() = runTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         vm.save(draft(LogType.THING, "Reached home"))
@@ -193,8 +189,6 @@ private class FakePlaceRepository : PlaceRepository {
 private class FakeSettingsRepository : SettingsRepository {
     private val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
-    override suspend fun ensureAvatarSeed() = state.update { if (it.avatarSeed == null) it.copy(avatarSeed = 42) else it }
-    override suspend fun regenerateAvatar() = state.update { it.copy(avatarSeed = (it.avatarSeed ?: 0) + 1) }
     override suspend fun setThemeMode(mode: ThemeMode) = state.update { it.copy(themeMode = mode) }
     override suspend fun setUse24h(value: Boolean) = state.update { it.copy(use24h = value) }
 }

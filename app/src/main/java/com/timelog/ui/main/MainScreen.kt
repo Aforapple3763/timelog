@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -59,13 +60,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,7 +75,6 @@ import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
 import com.timelog.domain.TodayGlance
 import com.timelog.domain.TypeFilter
-import com.timelog.ui.components.IdenticonAvatar
 import com.timelog.ui.filter.FilterDialog
 import com.timelog.ui.insights.InsightsDialog
 import com.timelog.ui.logdialog.LogDialog
@@ -186,7 +183,6 @@ fun MainScreen(viewModel: MainViewModel) {
             onDeletePlace = viewModel::deletePlace,
             onTestPlace = viewModel::testPlaceNotification,
             onPermissionsUpdated = { viewModel.syncAllGeofences(silentIfNoPermission = true) },
-            onRegenerateAvatar = { viewModel.regenerateAvatar() },
             onThemeMode = { viewModel.setThemeMode(it) },
             onUse24h = { viewModel.setUse24h(it) },
             onAddTag = viewModel::addTag,
@@ -223,7 +219,6 @@ fun MainContent(
                     onQueryChange = onQueryChange,
                     hasFilters = state.filter.hasFilters,
                     onFilterClick = onFilterClick,
-                    avatarSeed = state.settings.avatarSeed,
                     onSettingsClick = onSettingsClick,
                 )
             },
@@ -314,7 +309,6 @@ private fun TopBar(
     onQueryChange: (String) -> Unit,
     hasFilters: Boolean,
     onFilterClick: () -> Unit,
-    avatarSeed: Long?,
     onSettingsClick: () -> Unit,
 ) {
     val controlSize = 48.dp
@@ -390,16 +384,20 @@ private fun TopBar(
             }
         }
 
-        Box(
-            Modifier
-                .size(controlSize)
-                .clip(CircleShape)
-                .clickable(onClick = onSettingsClick)
-                .semantics { contentDescription = "Settings" }
-                .testTag("settings"),
-            contentAlignment = Alignment.Center,
+        Surface(
+            onClick = onSettingsClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.size(controlSize).testTag("settings"),
         ) {
-            IdenticonAvatar(avatarSeed, size = controlSize)
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Outlined.Settings,
+                    contentDescription = "Settings",
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }
