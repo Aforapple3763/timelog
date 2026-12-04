@@ -49,13 +49,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -89,10 +90,11 @@ import com.timelog.domain.TypeFilter
 import com.timelog.ui.filter.FilterDialog
 import com.timelog.ui.insights.InsightsDialog
 import com.timelog.ui.logdialog.LogDialog
+import com.timelog.ui.onboarding.OnboardingSheet
 import com.timelog.ui.settings.SettingsDialog
 import com.timelog.ui.theme.MonoTimeStyle
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -109,33 +111,36 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 
     LaunchedEffect(viewModel) {
-        viewModel.events.collectLatest { event ->
-            when (event) {
-                is UiEvent.Message -> snackbar.showSnackbar(event.text)
-                is UiEvent.Deleted -> {
-                    val result = snackbar.showSnackbar(
-                        message = "Deleted \"${event.item.title}\"",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Long,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.restore(event.item)
-                }
-                is UiEvent.Stopped -> {
-                    val result = snackbar.showSnackbar(
-                        message = "Stopped \"${event.item.title}\"",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Long,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.resumeMoment(event.item.id)
-                }
-                is UiEvent.Repeated -> {
-                    val verb = if (event.isSession) "Started" else "Logged"
-                    val result = snackbar.showSnackbar(
-                        message = "$verb \"${event.title}\"",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Long,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.undoRepeat(event.id)
+        viewModel.events.collect { event ->
+            snackbar.currentSnackbarData?.dismiss()
+            launch {
+                when (event) {
+                    is UiEvent.Message -> snackbar.showSnackbar(event.text)
+                    is UiEvent.Deleted -> {
+                        val result = snackbar.showSnackbar(
+                            message = "Deleted \"${event.item.title}\"",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.restore(event.item)
+                    }
+                    is UiEvent.Stopped -> {
+                        val result = snackbar.showSnackbar(
+                            message = "Stopped \"${event.item.title}\"",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.resumeMoment(event.item.id)
+                    }
+                    is UiEvent.Repeated -> {
+                        val verb = if (event.isSession) "Started" else "Logged"
+                        val result = snackbar.showSnackbar(
+                            message = "$verb \"${event.title}\"",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoRepeat(event.id)
+                    }
                 }
             }
         }
@@ -157,7 +162,12 @@ fun MainScreen(viewModel: MainViewModel) {
     )
 
     when (val d = dialog) {
-        DialogState.None -> Unit
+        DialogState.None -> {
+            if (!state.loading && !state.settings.onboardingSeen) {
+                OnboardingSheet(onDismiss = viewModel::dismissOnboarding)
+            }
+        }
+        DialogState.Onboarding -> OnboardingSheet(onDismiss = viewModel::dismissOnboarding)
         is DialogState.NewLog -> LogDialog(
             editing = null,
             initialType = d.initialType,
@@ -220,6 +230,7 @@ fun MainScreen(viewModel: MainViewModel) {
             onDeleteTag = viewModel::deleteTag,
             onExport = { viewModel.exportCsv(it.toString()) },
             onImport = { viewModel.importCsv(it.toString()) },
+            onShowGuide = viewModel::openOnboarding,
             onDismiss = viewModel::closeDialog,
         )
     }
@@ -440,7 +451,7 @@ private fun TopBar(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     painterResource(R.drawable.ic_insights_chart),
-                    contentDescription = "Summary",
+                    contentDescription = "My Day",
                     modifier = Modifier.size(21.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -629,8 +640,18 @@ private fun SwipeableLogRow(
         sysGestures.getRight(density, layoutDirection).toFloat() - with(density) { 16.dp.toPx() },
     )
     var swipeAllowed by remember { mutableStateOf(true) }
-    val dismissState = rememberSwipeToDismissBoxState()
-    LaunchedEffect(dismissState) {
+    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
+    // Non-saveable state so Undo/restore with the same item.id never restores a stale EndToStart dismissal.
+    val dismissState = remember(item.id, positionalThreshold) {
+        SwipeToDismissBoxState(
+            initialValue = SwipeToDismissBoxValue.Settled,
+            positionalThreshold = positionalThreshold,
+        )
+    }
+    LaunchedEffect(dismissState, item.id) {
+        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+        }
         snapshotFlow { dismissState.settledValue }
             .distinctUntilChanged()
             .collect { settled ->

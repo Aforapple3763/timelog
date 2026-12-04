@@ -3,6 +3,13 @@ package com.timelog.domain
 import com.timelog.data.db.LogType
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class Tag(val id: Long, val name: String, val color: Int)
 
@@ -87,50 +94,96 @@ data class LogDraft(
     }
 }
 
-/** Aggregated past title with frequency, recency, and last-used tags for while-typing autocomplete. */
+/** Aggregated past title with frequency, recency, typical time of day, and last-used tags. */
 data class TitleSuggestion(
     val title: String,
     val count: Int,
     val lastUsed: Instant,
     val lastTagIds: Set<Long>,
+    val typicalMinuteOfDay: Int = 720,
 )
 
 /** Builds deduplicated title suggestions across the full history for a given [LogType]. */
-fun List<LogItem>.buildTitleSuggestions(type: LogType): List<TitleSuggestion> =
+fun List<LogItem>.buildTitleSuggestions(
+    type: LogType,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<TitleSuggestion> =
     asSequence()
         .filter { it.type == type && it.title.isNotBlank() }
         .groupBy { it.title.trim().lowercase() }
         .values
         .map { group ->
             val latest = group.maxWith(compareBy<LogItem> { it.start }.thenBy { it.createdAt })
+            val typicalMin = circularMeanMinute(group.map {
+                val lt = it.start.atZone(zone).toLocalTime()
+                lt.hour * 60 + lt.minute
+            })
             TitleSuggestion(
                 title = latest.title.trim(),
                 count = group.size,
                 lastUsed = latest.start,
                 lastTagIds = latest.tags.mapTo(HashSet()) { it.id },
+                typicalMinuteOfDay = typicalMin,
             )
         }
         .sortedWith(compareByDescending<TitleSuggestion> { it.count }.thenByDescending { it.lastUsed })
 
-/**
- * Smart hybrid suggestion matcher:
- * - Empty query (on tap): shows up to 3 genuinely recurring titles (logged 2+ times), ignoring one-offs.
- * - Non-empty query (while typing): searches all past titles ranked by prefix match, frequency, and recency.
- */
-fun List<TitleSuggestion>.matchQuery(query: String, limit: Int = 4): List<TitleSuggestion> {
-    val q = query.trim()
-    if (q.isEmpty()) {
-        return asSequence()
-            .filter { it.count >= 2 }
-            .take(3)
-            .toList()
+private fun circularMeanMinute(minutes: List<Int>): Int {
+    if (minutes.isEmpty()) return 720
+    var sumSin = 0.0
+    var sumCos = 0.0
+    for (m in minutes) {
+        val rad = 2.0 * PI * (m.toDouble() / 1440.0)
+        sumSin += sin(rad)
+        sumCos += cos(rad)
     }
+    var angle = atan2(sumSin / minutes.size, sumCos / minutes.size)
+    if (angle < 0) angle += 2.0 * PI
+    return ((angle / (2.0 * PI)) * 1440.0).roundToInt() % 1440
+}
+
+private fun circularMinuteDiff(a: Int, b: Int): Int {
+    val diff = abs(a - b) % 1440
+    return minOf(diff, 1440 - diff)
+}
+
+/**
+ * Picks a single quiet inline suggestion for an empty Title field (logged 2+ times),
+ * prioritizing recurring logs you usually do around [nowMinuteOfDay] (±2.5 hours).
+ */
+fun List<TitleSuggestion>.bestInlineSuggestion(nowMinuteOfDay: Int? = null): TitleSuggestion? {
+    val recurring = filter { it.count >= 2 }
+    if (recurring.isEmpty()) return null
+    if (nowMinuteOfDay == null) return recurring.first()
+    return recurring.maxWithOrNull(
+        compareBy<TitleSuggestion> { s ->
+            val dist = circularMinuteDiff(s.typicalMinuteOfDay, nowMinuteOfDay)
+            val timeBoost = if (dist <= 150) (150 - dist) / 30.0 else 0.0 // up to +5.0 boost near usual hour
+            s.count.coerceAtMost(8) + timeBoost
+        }.thenBy { it.lastUsed },
+    )
+}
+
+/**
+ * Strictly while-typing autocomplete (never opens on empty click):
+ * ranks prefix matches first, then time-of-day proximity, frequency, and recency.
+ */
+fun List<TitleSuggestion>.matchQuery(
+    query: String,
+    limit: Int = 4,
+    nowMinuteOfDay: Int? = null,
+): List<TitleSuggestion> {
+    val q = query.trim()
+    if (q.isEmpty()) return emptyList()
     return asSequence()
         .filter { s ->
             s.title.contains(q, ignoreCase = true) && !s.title.equals(q, ignoreCase = true)
         }
         .sortedWith(
             compareByDescending<TitleSuggestion> { it.title.startsWith(q, ignoreCase = true) }
+                .thenByDescending { s ->
+                    nowMinuteOfDay != null && circularMinuteDiff(s.typicalMinuteOfDay, nowMinuteOfDay) <= 150
+                }
                 .thenByDescending { it.count }
                 .thenByDescending { it.lastUsed },
         )

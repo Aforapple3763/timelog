@@ -76,6 +76,7 @@ import com.timelog.domain.LogDraft
 import com.timelog.domain.LogItem
 import com.timelog.domain.Tag
 import com.timelog.domain.TitleSuggestion
+import com.timelog.domain.bestInlineSuggestion
 import com.timelog.domain.matchQuery
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.DateTimeField
@@ -86,6 +87,7 @@ import com.timelog.ui.theme.TagPalette
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Compact Material 3 Expressive ModalBottomSheet for creating & editing Sessions and Moments.
@@ -180,14 +182,23 @@ fun LogDialog(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Card 1: Title with while-typing autocomplete dropdown, and collapsible "+ Add note"
+                // Card 1: Title with quiet time-of-day inline Fill pill + 1+ char autocomplete dropdown
                 SheetSectionCard {
                     val tagsById = remember(tags) { tags.associateBy { it.id } }
+                    val nowMinuteOfDay = remember(now) {
+                        val lt = now.atZone(ZoneId.systemDefault()).toLocalTime()
+                        lt.hour * 60 + lt.minute
+                    }
                     var titleFocused by remember { mutableStateOf(false) }
                     var dismissedQuery by remember { mutableStateOf<String?>(null) }
                     val pool = if (type == LogType.THING) momentSuggestions else sessionSuggestions
-                    val matches = remember(pool, title) { pool.matchQuery(title, limit = 4) }
-                    val showAutocomplete = titleFocused && matches.isNotEmpty() && dismissedQuery != title
+                    val inlineHint = remember(pool, editing, title, nowMinuteOfDay) {
+                        if (editing == null && title.isEmpty()) pool.bestInlineSuggestion(nowMinuteOfDay) else null
+                    }
+                    val matches = remember(pool, title, nowMinuteOfDay) {
+                        pool.matchQuery(title, limit = 4, nowMinuteOfDay = nowMinuteOfDay)
+                    }
+                    val showAutocomplete = titleFocused && title.isNotBlank() && matches.isNotEmpty() && dismissedQuery != title
 
                     ExposedDropdownMenuBox(
                         expanded = showAutocomplete,
@@ -201,7 +212,42 @@ fun LogDialog(
                                 dismissedQuery = null
                             },
                             label = { Text("Title") },
-                            placeholder = { Text(if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session") },
+                            placeholder = {
+                                val text = inlineHint?.let { "e.g. ${it.title}" }
+                                    ?: if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session"
+                                Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            trailingIcon = if (inlineHint != null) ({
+                                val hintTags = inlineHint.lastTagIds.mapNotNull { tagsById[it] }
+                                Surface(
+                                    onClick = {
+                                        title = inlineHint.title
+                                        dismissedQuery = inlineHint.title
+                                        if (!userModifiedTags) {
+                                            selectedTags = hintTags.mapTo(HashSet()) { it.id }
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("fill_inline_suggestion"),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        hintTags.firstOrNull()?.let { ColorDot(Color(it.color), size = 7) }
+                                        Text(
+                                            "Fill",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                }
+                            }) else null,
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             isError = showErrors && title.isBlank(),

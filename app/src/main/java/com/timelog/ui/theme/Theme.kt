@@ -28,6 +28,7 @@ fun AppAccent.swatchColor(): Color = when (this) {
     AppAccent.GREEN -> Color(0xFF2D6A4F)
     AppAccent.RED -> Color(0xFFB83227)
     AppAccent.AMBER -> Color(0xFF9A5B13)
+    AppAccent.MONO -> Color(0xFF27272A)
 }
 
 // Default: Material 3 Baseline Purple (#6750A4 primary, #F7F2FA surfaceContainerLow)
@@ -341,12 +342,75 @@ private val AmberDarkColors = darkColorScheme(
     inversePrimary = Color(0xFF9A5B13),
 )
 
+private val MonoLightColors = lightColorScheme(
+    primary = Color(0xFF1C1C1E),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE4E4E7),
+    onPrimaryContainer = Color(0xFF111113),
+    secondary = Color(0xFF52525B),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEAEAEF),
+    onSecondaryContainer = Color(0xFF18181B),
+    tertiary = Color(0xFF3F3F46),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFDCDCE0),
+    onTertiaryContainer = Color(0xFF18181B),
+    background = Color(0xFFFAFAFB),
+    onBackground = Color(0xFF18181B),
+    surface = Color(0xFFFAFAFB),
+    onSurface = Color(0xFF18181B),
+    surfaceVariant = Color(0xFFE4E4E7),
+    onSurfaceVariant = Color(0xFF52525B),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF4F4F6),
+    surfaceContainer = Color(0xFFEEEEF1),
+    surfaceContainerHigh = Color(0xFFE7E7EB),
+    surfaceContainerHighest = Color(0xFFE0E0E5),
+    outline = Color(0xFF71717A),
+    outlineVariant = Color(0xFFD4D4D8),
+    inverseSurface = Color(0xFF27272A),
+    inverseOnSurface = Color(0xFFF4F4F5),
+    inversePrimary = Color(0xFFD4D4D8),
+)
+
+private val MonoDarkColors = darkColorScheme(
+    primary = Color(0xFFE5E5EA),
+    onPrimary = Color(0xFF18181B),
+    primaryContainer = Color(0xFF323236),
+    onPrimaryContainer = Color(0xFFF4F4F6),
+    secondary = Color(0xFFA1A1AA),
+    onSecondary = Color(0xFF1F1F23),
+    secondaryContainer = Color(0xFF2C2C31),
+    onSecondaryContainer = Color(0xFFE4E4E7),
+    tertiary = Color(0xFFD4D4D8),
+    onTertiary = Color(0xFF27272A),
+    tertiaryContainer = Color(0xFF3A3A40),
+    onTertiaryContainer = Color(0xFFF4F4F5),
+    background = Color(0xFF111113),
+    onBackground = Color(0xFFE4E4E7),
+    surface = Color(0xFF111113),
+    onSurface = Color(0xFFE4E4E7),
+    surfaceVariant = Color(0xFF3F3F46),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    surfaceContainerLowest = Color(0xFF0B0B0D),
+    surfaceContainerLow = Color(0xFF18181B),
+    surfaceContainer = Color(0xFF1E1E22),
+    surfaceContainerHigh = Color(0xFF27272C),
+    surfaceContainerHighest = Color(0xFF323238),
+    outline = Color(0xFF8E8E93),
+    outlineVariant = Color(0xFF3F3F46),
+    inverseSurface = Color(0xFFE4E4E7),
+    inverseOnSurface = Color(0xFF27272A),
+    inversePrimary = Color(0xFF27272A),
+)
+
 fun colorSchemeFor(accent: AppAccent, dark: Boolean): ColorScheme = when (accent) {
     AppAccent.PURPLE -> if (dark) PurpleDarkColors else PurpleLightColors
     AppAccent.BLUE -> if (dark) BlueDarkColors else BlueLightColors
     AppAccent.GREEN -> if (dark) GreenDarkColors else GreenLightColors
     AppAccent.RED -> if (dark) RedDarkColors else RedLightColors
     AppAccent.AMBER -> if (dark) AmberDarkColors else AmberLightColors
+    AppAccent.MONO -> if (dark) MonoDarkColors else MonoLightColors
 }
 
 /** Palette offered when creating tags. */

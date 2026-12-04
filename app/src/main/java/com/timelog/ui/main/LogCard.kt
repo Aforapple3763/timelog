@@ -1,5 +1,12 @@
 package com.timelog.ui.main
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +28,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,8 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,8 +62,9 @@ import com.timelog.ui.components.ColorDot
 import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.delay
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Position inside a Material 3 Expressive segmented day group (24dp outer corners, 6dp inner corners). */
 fun groupedCardShape(index: Int, count: Int): Shape = when {
@@ -132,13 +144,70 @@ fun LogCard(
                 }
             }
             if (running) {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                FlowingWaveBar(
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
             }
         }
+    }
+}
+
+/** Calm, unbroken continuous sine wave for active running Sessions (replaces choppy segmented indeterminate wave). */
+@Composable
+private fun FlowingWaveBar(
+    color: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "session_wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave_phase",
+    )
+    Canvas(modifier = modifier.height(10.dp)) {
+        val w = size.width
+        val midY = size.height / 2f
+        val strokePx = 2.6.dp.toPx()
+        val ampPx = 2.6.dp.toPx()
+        val wavelengthPx = 28.dp.toPx()
+        val taperPx = 14.dp.toPx()
+
+        drawLine(
+            color = trackColor,
+            start = Offset(0f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 1.8.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+
+        val path = Path()
+        val step = 3f
+        var x = 0f
+        var first = true
+        while (x <= w) {
+            val env = minOf(x / taperPx, (w - x) / taperPx).coerceIn(0f, 1f)
+            val angle = (x / wavelengthPx) * (2.0 * PI).toFloat() - phase
+            val y = midY + sin(angle) * ampPx * env
+            if (first) {
+                path.moveTo(x, y)
+                first = false
+            } else {
+                path.lineTo(x, y)
+            }
+            x += step
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }
 

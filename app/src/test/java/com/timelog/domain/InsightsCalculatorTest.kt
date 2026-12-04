@@ -83,6 +83,25 @@ class InsightsCalculatorTest {
         assertEquals(130L, all.totalMomentMinutes)
     }
 
+    @Test fun `computeDay clips overnight spans to 24h bar and marks unlogged gaps`() {
+        val logs = listOf(
+            moment(1, "Overnight sleep", at(2026, 11, 30, 23, 0), at(2026, 12, 1, 6, 30), listOf(work)), // 390m on Dec 1
+            thing(2, "Morning coffee", at(2026, 12, 1, 7, 15)), // 45m gap after 06:30
+            moment(3, "Deep work", at(2026, 12, 1, 9, 0), at(2026, 12, 1, 11, 0), listOf(work)), // 105m gap after 07:15
+        )
+        val day = InsightsCalculator.computeDay(logs, today, now, zone)
+        assertEquals(510L, day.totalMomentMinutes)
+        assertEquals(2, day.sessionCount)
+        assertEquals(1, day.momentCount)
+        assertEquals(0 to 390, day.spans[0].startMin to day.spans[0].endMin)
+        assertEquals(540 to 660, day.spans[1].startMin to day.spans[1].endMin)
+        assertEquals(listOf(null, 45L, 105L), day.flow.map { it.gapBeforeMinutes })
+
+        val week = InsightsCalculator.compute(logs, InsightsRange.WEEK, now, zone, today)
+        assertEquals(7, week.dailyBars.size)
+        assertEquals(510L, week.dailyBars.last().minutes)
+    }
+
     @Test fun `empty logs produce zeroed snapshot safely`() {
         val snap = InsightsCalculator.compute(emptyList(), InsightsRange.WEEK, now, zone, today)
         assertEquals(0L, snap.totalMomentMinutes)

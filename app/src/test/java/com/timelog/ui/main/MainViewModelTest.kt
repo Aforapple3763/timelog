@@ -203,6 +203,15 @@ class MainViewModelTest {
         val day = LocalDate.of(2026, 12, 1)
         vm.filterToDay(day)
         assertEquals(DateRangeFilter.Custom(day, day), vm.state.value.filter.range)
+
+        vm.setAccent(AppAccent.MONO)
+        assertEquals(AppAccent.MONO, vm.state.value.settings.accent)
+
+        vm.openOnboarding()
+        assertEquals(DialogState.Onboarding, vm.dialog.value)
+        vm.dismissOnboarding()
+        assertEquals(DialogState.None, vm.dialog.value)
+        assertTrue(vm.state.value.settings.onboardingSeen)
     }
 }
 
@@ -286,6 +295,7 @@ private class FakeSettingsRepository : SettingsRepository {
     override suspend fun setThemeMode(mode: ThemeMode) = state.update { it.copy(themeMode = mode) }
     override suspend fun setAccent(accent: AppAccent) = state.update { it.copy(accent = accent) }
     override suspend fun setUse24h(value: Boolean) = state.update { it.copy(use24h = value) }
+    override suspend fun setOnboardingSeen(seen: Boolean) = state.update { it.copy(onboardingSeen = seen) }
 }
 
 private class FakeWriter(var nextReadText: String = "") : DocumentWriter {

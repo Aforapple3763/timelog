@@ -1,6 +1,7 @@
 package com.timelog.domain
 
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -11,8 +12,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 enum class InsightsRange(val label: String, val days: Int?) {
-    WEEK("7 days", 7),
-    MONTH("30 days", 30),
+    DAY("Day", 1),
+    WEEK("Week", 7),
+    MONTH("Month", 30),
     ALL("All time", null),
 }
 
@@ -27,6 +29,14 @@ data class HeatmapCell(
     val totalCount: Int get() = momentCount + thingCount
 }
 
+data class DayBar(
+    val date: LocalDate,
+    val label: String,
+    val minutes: Long,
+    val count: Int,
+    val share: Float, // 0f..1f
+)
+
 data class TagStat(
     val tag: Tag?, // null = Untagged
     val minutes: Long,
@@ -34,7 +44,7 @@ data class TagStat(
     val share: Float, // 0f..1f
 )
 
-/** Answers "How long does X actually take me?" for repeated Moments. */
+/** Answers "How long does X actually take me?" for repeated Sessions. */
 data class MomentAverageStat(
     val title: String,
     val count: Int,
@@ -44,7 +54,7 @@ data class MomentAverageStat(
     val totalMinutes: Long,
 )
 
-/** Answers "When did I last do X, and what's my usual time?" for independent Things. */
+/** Answers "When did I last do X, and what's my usual time?" for Moments. */
 data class RecurringThingStat(
     val title: String,
     val count: Int,
@@ -52,7 +62,6 @@ data class RecurringThingStat(
     val lastLogged: Instant,
 )
 
-/** Compact summary shown in the slim strip above the History list. */
 data class TodayGlance(
     val momentMinutes: Long,
     val momentCount: Int,
@@ -61,6 +70,45 @@ data class TodayGlance(
     val currentStreak: Int,
     val last7Scores: List<Float>,
     val last7Labels: List<String>,
+)
+
+/** One Session block clipped onto a specific calendar day's [0..1440] minute timeline. */
+data class DaySpanBlock(
+    val id: Long,
+    val title: String,
+    val startMin: Int, // 0..1440
+    val endMin: Int, // 0..1440
+    val durationMinutes: Long,
+    val tag: Tag?,
+    val isRunning: Boolean,
+)
+
+/** One Moment timestamp plotted on a specific calendar day's [0..1440] minute timeline. */
+data class DayMomentPoint(
+    val id: Long,
+    val title: String,
+    val minuteOfDay: Int, // 0..1439
+    val tag: Tag?,
+)
+
+/** Chronological entry in the "Show My Day" story list, with optional preceding unlogged gap. */
+data class DayFlowRow(
+    val item: LogItem,
+    val clippedStart: Instant,
+    val clippedEnd: Instant?,
+    val durationMinutes: Long?,
+    val gapBeforeMinutes: Long?, // non-null when >= 20m gap since previous item ended
+)
+
+data class DaySnapshot(
+    val date: LocalDate,
+    val totalMomentMinutes: Long,
+    val sessionCount: Int,
+    val momentCount: Int,
+    val spans: List<DaySpanBlock>,
+    val points: List<DayMomentPoint>,
+    val tagStats: List<TagStat>,
+    val flow: List<DayFlowRow>,
 )
 
 data class InsightsSnapshot(
@@ -72,6 +120,7 @@ data class InsightsSnapshot(
     val currentStreak: Int,
     val bestStreak: Int,
     val activeDays: Int,
+    val dailyBars: List<DayBar>, // last 7 days ending at today
     val heatmapWeeks: List<List<HeatmapCell>>, // 4 recent weeks × 7 days (Mon..Sun)
     val tagStats: List<TagStat>,
     val momentAverages: List<MomentAverageStat>,
@@ -80,6 +129,129 @@ data class InsightsSnapshot(
 
 object InsightsCalculator {
     private const val CONSISTENCY_WEEKS = 4
+
+    /** Builds the 24-hour visual breakdown and chronological story for a single [date]. */
+    fun computeDay(
+        logs: List<LogItem>,
+        date: LocalDate,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): DaySnapshot {
+        val dayStart = date.atStartOfDay(zone).toInstant()
+        val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant()
+        val effectiveEndCap = if (!now.isBefore(dayStart) && now.isBefore(dayEnd)) now else dayEnd
+
+        val overlapping = logs.filter { item ->
+            if (item.isMoment) {
+                val end = item.end ?: maxOf(now, item.start)
+                end.isAfter(dayStart) && item.start.isBefore(dayEnd)
+            } else {
+                !item.start.isBefore(dayStart) && item.start.isBefore(dayEnd)
+            }
+        }.sortedBy { it.start }
+
+        val spans = mutableListOf<DaySpanBlock>()
+        val points = mutableListOf<DayMomentPoint>()
+        val tagBuckets = LinkedHashMap<Tag?, Pair<Long, Int>>()
+        var totalMins = 0L
+        var sessionCount = 0
+        var momentCount = 0
+
+        fun instantToDayMinute(inst: Instant): Int {
+            if (!inst.isAfter(dayStart)) return 0
+            if (!inst.isBefore(dayEnd)) return 1440
+            return Duration.between(dayStart, inst).toMinutes().toInt().coerceIn(0, 1440)
+        }
+
+        val flow = mutableListOf<DayFlowRow>()
+        var lastCursor: Instant? = null
+
+        for (item in overlapping) {
+            val itemClippedStart = maxOf(item.start, dayStart)
+            val gapMins = lastCursor?.let { prev ->
+                val g = Duration.between(prev, itemClippedStart).toMinutes()
+                if (g >= 20L) g else null
+            }
+
+            if (item.isMoment) {
+                sessionCount++
+                val rawEnd = item.end ?: maxOf(effectiveEndCap, item.start)
+                val clippedEnd = minOf(rawEnd, dayEnd)
+                val durMins = Duration.between(itemClippedStart, clippedEnd).toMinutes().coerceAtLeast(0L)
+                totalMins += durMins
+                val sMin = instantToDayMinute(itemClippedStart)
+                val eMin = instantToDayMinute(clippedEnd).coerceAtLeast((sMin + 6).coerceAtMost(1440))
+                spans += DaySpanBlock(
+                    id = item.id,
+                    title = item.title,
+                    startMin = sMin,
+                    endMin = eMin,
+                    durationMinutes = durMins,
+                    tag = item.tags.firstOrNull(),
+                    isRunning = item.isRunning,
+                )
+                val targets: List<Tag?> = if (item.tags.isEmpty()) listOf(null) else item.tags
+                targets.forEach { tag ->
+                    val prev = tagBuckets[tag] ?: (0L to 0)
+                    tagBuckets[tag] = (prev.first + durMins) to (prev.second + 1)
+                }
+                flow += DayFlowRow(
+                    item = item,
+                    clippedStart = itemClippedStart,
+                    clippedEnd = if (item.isRunning) null else clippedEnd,
+                    durationMinutes = durMins,
+                    gapBeforeMinutes = gapMins,
+                )
+                if (lastCursor == null || clippedEnd.isAfter(lastCursor)) {
+                    lastCursor = clippedEnd
+                }
+            } else {
+                momentCount++
+                val minOfDay = instantToDayMinute(item.start).coerceIn(0, 1439)
+                points += DayMomentPoint(
+                    id = item.id,
+                    title = item.title,
+                    minuteOfDay = minOfDay,
+                    tag = item.tags.firstOrNull(),
+                )
+                val targets: List<Tag?> = if (item.tags.isEmpty()) listOf(null) else item.tags
+                targets.forEach { tag ->
+                    val prev = tagBuckets[tag] ?: (0L to 0)
+                    tagBuckets[tag] = prev.first to (prev.second + 1)
+                }
+                flow += DayFlowRow(
+                    item = item,
+                    clippedStart = item.start,
+                    clippedEnd = null,
+                    durationMinutes = null,
+                    gapBeforeMinutes = gapMins,
+                )
+                if (lastCursor == null || item.start.isAfter(lastCursor)) {
+                    lastCursor = item.start
+                }
+            }
+        }
+
+        val useMinutes = tagBuckets.values.any { it.first > 0L }
+        val totalWeight = tagBuckets.values.sumOf { if (useMinutes) it.first else it.second.toLong() }.coerceAtLeast(1L)
+        val tagStats = tagBuckets.entries
+            .map { (tag, pair) ->
+                val w = if (useMinutes) pair.first else pair.second.toLong()
+                TagStat(tag = tag, minutes = pair.first, count = pair.second, share = w.toFloat() / totalWeight)
+            }
+            .sortedWith(compareByDescending<TagStat> { if (useMinutes) it.minutes else it.count.toLong() }.thenByDescending { it.count })
+
+        return DaySnapshot(
+            date = date,
+            totalMomentMinutes = totalMins,
+            sessionCount = sessionCount,
+            momentCount = momentCount,
+            spans = spans,
+            points = points,
+            tagStats = tagStats,
+            flow = flow,
+        )
+    }
 
     fun todayGlance(
         logs: List<LogItem>,
@@ -141,7 +313,6 @@ object InsightsCalculator {
         val things = scoped.filter { !it.isMoment }
         val totalMomentMinutes = moments.sumOf { it.duration(now)?.toMinutes() ?: 0L }
 
-        // Practical Answer 1: Where your time went (by tag)
         val tagBuckets = LinkedHashMap<Tag?, Pair<Long, Int>>()
         scoped.forEach { item ->
             val mins = if (item.isMoment) item.duration(now)?.toMinutes() ?: 0L else 0L
@@ -160,7 +331,6 @@ object InsightsCalculator {
             }
             .sortedWith(compareByDescending<TagStat> { if (useMinutes) it.minutes else it.count.toLong() }.thenByDescending { it.count })
 
-        // Practical Answer 2: How long activities actually take (avg / min / max per Moment title)
         val momentAverages = moments
             .groupBy { it.title.trim().lowercase() }
             .values
@@ -180,7 +350,6 @@ object InsightsCalculator {
             .sortedWith(compareByDescending<MomentAverageStat> { it.totalMinutes }.thenByDescending { it.count })
             .take(5)
 
-        // Practical Answer 3: When you last did each Thing & typical time of day
         val recurringThings = things
             .groupBy { it.title.trim().lowercase() }
             .values
@@ -200,7 +369,27 @@ object InsightsCalculator {
             .sortedWith(compareByDescending<RecurringThingStat> { it.lastLogged })
             .take(6)
 
-        // Compact 4-week consistency grid (Mon..Sun rows, 4 recent weeks)
+        // 7-day daily bars (ending at today) for the Week view
+        val rawDaily = (6 downTo 0).map { offset ->
+            val d = today.minusDays(offset.toLong())
+            val daySnap = computeDay(logs, d, now, zone)
+            val label = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3)
+            Triple(d, label, daySnap)
+        }
+        val maxDayVal = rawDaily.maxOfOrNull { (_, _, ds) ->
+            if (ds.totalMomentMinutes > 0L) ds.totalMomentMinutes else (ds.sessionCount + ds.momentCount) * 15L
+        }?.coerceAtLeast(1L) ?: 1L
+        val dailyBars = rawDaily.map { (d, label, ds) ->
+            val v = if (ds.totalMomentMinutes > 0L) ds.totalMomentMinutes else (ds.sessionCount + ds.momentCount) * 15L
+            DayBar(
+                date = d,
+                label = label,
+                minutes = ds.totalMomentMinutes,
+                count = ds.sessionCount + ds.momentCount,
+                share = if (v == 0L) 0f else (v.toFloat() / maxDayVal).coerceIn(0.12f, 1f),
+            )
+        }
+
         val endOfWeek = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
         val startOfGrid = endOfWeek.minusWeeks((CONSISTENCY_WEEKS - 1).toLong()).with(DayOfWeek.MONDAY)
         val gridScores = mutableMapOf<LocalDate, Long>()
@@ -248,6 +437,7 @@ object InsightsCalculator {
             currentStreak = currentStreak,
             bestStreak = bestStreak,
             activeDays = activeDays,
+            dailyBars = dailyBars,
             heatmapWeeks = weeks,
             tagStats = tagStats,
             momentAverages = momentAverages,

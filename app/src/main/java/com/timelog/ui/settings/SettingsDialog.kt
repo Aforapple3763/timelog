@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -113,6 +114,7 @@ fun SettingsDialog(
     onDeleteTag: (Tag) -> Unit,
     onExport: (Uri) -> Unit,
     onImport: (Uri) -> Unit,
+    onShowGuide: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var editingTag by remember { mutableStateOf<Tag?>(null) }
@@ -293,7 +295,7 @@ fun SettingsDialog(
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
                     )
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         AppAccent.entries.forEach { accent ->
@@ -303,16 +305,16 @@ fun SettingsDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable(role = Role.RadioButton) { onAccent(accent) }
                                     .padding(vertical = 6.dp)
                                     .testTag("accent_${accent.name.lowercase()}"),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(34.dp)
                                         .then(
-                                            if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                                             else Modifier,
                                         )
                                         .padding(if (selected) 3.dp else 0.dp)
@@ -325,7 +327,7 @@ fun SettingsDialog(
                                             Icons.Outlined.Check,
                                             contentDescription = "${accent.label} selected",
                                             tint = Color.White,
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                 }
@@ -335,6 +337,7 @@ fun SettingsDialog(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -382,6 +385,17 @@ fun SettingsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onShowGuide() }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.HelpOutline, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Quick guide", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    }
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -648,7 +662,7 @@ private fun PlaceEditDialog(
                 }
                 Text("Radius", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(100f, 150f, 300f, 500f).forEach { r ->
+                    listOf(50f, 100f, 150f, 300f, 500f).forEach { r ->
                         FilterChip(selected = radius == r, onClick = { radius = r }, label = { Text("${r.toInt()}m") })
                     }
                 }

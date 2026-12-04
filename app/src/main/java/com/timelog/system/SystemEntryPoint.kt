@@ -17,6 +17,7 @@ interface SystemEntryPoint {
     fun placeRepository(): PlaceRepository
     fun settingsRepository(): SettingsRepository
     fun geofenceManager(): GeofenceManager
+    fun geofenceStateStore(): GeofenceStateStore
     fun clock(): Clock
 }
 

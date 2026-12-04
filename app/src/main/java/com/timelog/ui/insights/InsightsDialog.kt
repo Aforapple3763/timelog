@@ -1,15 +1,17 @@
 package com.timelog.ui.insights
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,8 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,19 +47,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import com.timelog.R
+import com.timelog.domain.DayBar
+import com.timelog.domain.DaySnapshot
 import com.timelog.domain.Formatters
 import com.timelog.domain.HeatmapCell
 import com.timelog.domain.InsightsCalculator
 import com.timelog.domain.InsightsRange
 import com.timelog.domain.InsightsSnapshot
 import com.timelog.domain.LogItem
+import com.timelog.domain.TagStat
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.ExpressiveChoiceRow
 import com.timelog.ui.theme.MonoMetricStyle
@@ -68,11 +83,10 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Practical Summary ModalBottomSheet focused on everyday answers:
- *  1. Where your time went (+ comparison vs previous period)
- *  2. How long activities actually take (avg / shortest / longest per Moment)
- *  3. When you last did each Thing (+ usual time of day)
- *  4. Compact 4-week consistency grid (tap any day to jump to its logs)
+ * "My Day" ModalBottomSheet replacing the old Summary dialog:
+ *  - Day: date stepper + 24-hour visual day ribbon (Sessions & Moments + live now line) + chronological day flow with unlogged gaps
+ *  - Week: 7-day bar chart (tap any bar to jump into that day's 24h view) + tag split + session averages
+ *  - Month: 30-day totals + 4-week consistency calendar + recurring moment check-ins
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,11 +97,18 @@ fun InsightsDialog(
     onFilterDay: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var range by remember { mutableStateOf(InsightsRange.WEEK) }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
-    val snapshot = remember(logs, range, now) { InsightsCalculator.compute(logs, range, now, zone, today) }
+    var range by remember { mutableStateOf(InsightsRange.DAY) }
+    var selectedDate by remember { mutableStateOf(today) }
     var selectedCell by remember { mutableStateOf<HeatmapCell?>(null) }
+
+    val daySnap = remember(logs, selectedDate, now) {
+        InsightsCalculator.computeDay(logs, selectedDate, now, zone)
+    }
+    val snapshot = remember(logs, range, now) {
+        InsightsCalculator.compute(logs, range, now, zone, today)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -97,13 +118,13 @@ fun InsightsDialog(
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Summary", style = MaterialTheme.typography.headlineSmall)
+                    Text("My Day", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "Time spent, averages & last check-ins",
+                        "24-hour timeline, weekly pace & monthly habits",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -111,64 +132,400 @@ fun InsightsDialog(
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
             }
 
-            if (logs.isEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ill_empty_insights),
-                        contentDescription = null,
-                        modifier = Modifier.size(160.dp),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text("Nothing to summarize yet", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
+            ExpressiveChoiceRow(
+                options = listOf(
+                    InsightsRange.DAY to "Day",
+                    InsightsRange.WEEK to "Week",
+                    InsightsRange.MONTH to "Month",
+                ),
+                selected = range,
+                onSelect = { range = it },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                itemTag = { "range_${it.name.lowercase()}" },
+            )
+
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (range) {
+                    InsightsRange.DAY -> {
+                        DateStepperCard(
+                            selectedDate = selectedDate,
+                            today = today,
+                            onPrev = { selectedDate = selectedDate.minusDays(1) },
+                            onNext = { if (selectedDate.isBefore(today)) selectedDate = selectedDate.plusDays(1) },
+                            onToday = { selectedDate = today },
+                        )
+                        DayTimelineCard(
+                            daySnap = daySnap,
+                            isToday = selectedDate == today,
+                            now = now,
+                            zone = zone,
+                            onFilterDay = {
+                                onFilterDay(selectedDate)
+                                onDismiss()
+                            },
+                        )
+                        DayFlowCard(
+                            daySnap = daySnap,
+                            selectedDate = selectedDate,
+                            today = today,
+                            use24h = use24h,
+                            zone = zone,
+                        )
+                    }
+
+                    InsightsRange.WEEK -> {
+                        TimeBudgetCard(snapshot = snapshot, heading = "This week's time")
+                        WeekBarsCard(
+                            bars = snapshot.dailyBars,
+                            today = today,
+                            onPickDay = { picked ->
+                                selectedDate = picked
+                                range = InsightsRange.DAY
+                            },
+                        )
+                        if (snapshot.momentAverages.isNotEmpty()) {
+                            MomentAveragesCard(snapshot)
+                        }
+                        if (snapshot.recurringThings.isNotEmpty()) {
+                            ThingRecencyCard(snapshot, now, use24h)
+                        }
+                    }
+
+                    InsightsRange.MONTH, InsightsRange.ALL -> {
+                        TimeBudgetCard(snapshot = snapshot, heading = "Last 30 days")
+                        ConsistencyCard(
+                            snapshot = snapshot,
+                            selected = selectedCell,
+                            onSelect = { selectedCell = if (selectedCell?.date == it.date) null else it },
+                            onOpenDay = { picked ->
+                                selectedDate = picked
+                                range = InsightsRange.DAY
+                            },
+                            onFilterDay = {
+                                onFilterDay(it)
+                                onDismiss()
+                            },
+                        )
+                        if (snapshot.momentAverages.isNotEmpty()) {
+                            MomentAveragesCard(snapshot)
+                        }
+                        if (snapshot.recurringThings.isNotEmpty()) {
+                            ThingRecencyCard(snapshot, now, use24h)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateStepperCard(
+    selectedDate: LocalDate,
+    today: LocalDate,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onPrev) {
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "Previous day")
+            }
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val label = Formatters.dayLabel(selectedDate, today)
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                if (selectedDate == today || selectedDate == today.minusDays(1)) {
                     Text(
-                        "Log a few Sessions and Moments to see how long activities take and when you last checked in.",
-                        style = MaterialTheme.typography.bodySmall,
+                        Formatters.date(selectedDate),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            if (selectedDate != today) {
+                Surface(
+                    onClick = onToday,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Text(
+                        "Today",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            IconButton(onClick = onNext, enabled = selectedDate.isBefore(today)) {
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Next day")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayTimelineCard(
+    daySnap: DaySnapshot,
+    isToday: Boolean,
+    now: Instant,
+    zone: ZoneId,
+    onFilterDay: () -> Unit,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val trackBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val tickColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val ringColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val nowMarkerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    val nowMin = remember(now, zone) {
+        val lt = now.atZone(zone).toLocalTime()
+        (lt.hour * 60 + lt.minute).coerceIn(0, 1440)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().testTag("day_timeline_card"),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "24-hour day bar",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        if (daySnap.totalMomentMinutes == 0L) "0m"
+                        else Formatters.duration(Duration.ofMinutes(daySnap.totalMomentMinutes)),
+                        style = MonoMetricStyle.copy(fontSize = TextUnit(26f, TextUnitType.Sp)),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    val sText = if (daySnap.sessionCount == 1) "1 session" else "${daySnap.sessionCount} sessions"
+                    val mText = if (daySnap.momentCount == 1) "1 moment" else "${daySnap.momentCount} moments"
+                    Text("$sText · $mText", style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (daySnap.flow.isNotEmpty()) {
+                        TextButton(
+                            onClick = onFilterDay,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Icon(Icons.Outlined.FilterAlt, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Filter list", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            // 24h visual strip: [00:00 .. 24:00]
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(trackBg),
+                ) {
+                    val w = size.width
+                    val h = size.height
+
+                    // Subtle quarter-day guide lines (06:00, 12:00, 18:00)
+                    listOf(0.25f, 0.50f, 0.75f).forEach { frac ->
+                        val x = w * frac
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, h),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+
+                    // Session blocks
+                    val padY = 4.dp.toPx()
+                    val blockH = (h - padY * 2f).coerceAtLeast(8f)
+                    val minBlockW = 4.dp.toPx()
+                    val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    for (span in daySnap.spans) {
+                        val xStart = (span.startMin / 1440f) * w
+                        val rawEnd = (span.endMin / 1440f) * w
+                        val blockW = (rawEnd - xStart).coerceAtLeast(minBlockW).coerceAtMost(w - xStart)
+                        val fill = span.tag?.let { Color(it.color) } ?: primary
+                        drawRoundRect(
+                            color = fill,
+                            topLeft = Offset(xStart, padY),
+                            size = Size(blockW, blockH),
+                            cornerRadius = corner,
+                        )
+                    }
+
+                    // Moment dots
+                    val outerR = 5.5.dp.toPx()
+                    val innerR = 3.8.dp.toPx()
+                    val cy = h / 2f
+                    for (pt in daySnap.points) {
+                        val cx = ((pt.minuteOfDay / 1440f) * w).coerceIn(outerR, w - outerR)
+                        val dotColor = pt.tag?.let { Color(it.color) } ?: secondary
+                        drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy))
+                        drawCircle(color = dotColor, radius = innerR, center = Offset(cx, cy))
+                    }
+
+                    // Live "now" needle on Today
+                    if (isToday) {
+                        val nx = ((nowMin / 1440f) * w).coerceIn(1f, w - 1f)
+                        drawLine(
+                            color = nowMarkerColor,
+                            start = Offset(nx, 0f),
+                            end = Offset(nx, h),
+                            strokeWidth = 1.6.dp.toPx(),
+                        )
+                        drawCircle(
+                            color = nowMarkerColor,
+                            radius = 2.6.dp.toPx(),
+                            center = Offset(nx, 3.dp.toPx()),
+                        )
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("00", "06", "12", "18", "24").forEach { hr ->
+                        Text(hr, style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            if (daySnap.tagStats.isNotEmpty()) {
+                HorizontalDivider()
+                TagBreakdownRows(daySnap.tagStats.take(4))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayFlowCard(
+    daySnap: DaySnapshot,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    use24h: Boolean,
+    zone: ZoneId,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Day flow",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (daySnap.flow.isNotEmpty()) {
+                    Text(
+                        "Earliest → latest",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (daySnap.flow.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        "Nothing logged on ${Formatters.dayLabel(selectedDate, today).lowercase()} yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
-                Column(
-                    Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    ExpressiveChoiceRow(
-                        options = InsightsRange.entries.map { it to it.label },
-                        selected = range,
-                        onSelect = { range = it },
-                    )
-
-                    // 1. Where your time went + period delta
-                    TimeBudgetCard(snapshot)
-
-                    // 2. How long activities take (Moment averages)
-                    if (snapshot.momentAverages.isNotEmpty()) {
-                        MomentAveragesCard(snapshot)
+                daySnap.flow.forEach { row ->
+                    row.gapBeforeMinutes?.let { gap ->
+                        Text(
+                            "↕ ${Formatters.duration(Duration.ofMinutes(gap))} unlogged",
+                            style = MonoTimeStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(start = 54.dp, top = 2.dp, bottom = 2.dp),
+                        )
                     }
-
-                    // 3. When you last did it (Thing recency & typical time)
-                    if (snapshot.recurringThings.isNotEmpty()) {
-                        ThingRecencyCard(snapshot, now, use24h)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            Formatters.time(row.clippedStart, use24h, zone),
+                            style = MonoTimeStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(50.dp),
+                        )
+                        val firstTag = row.item.tags.firstOrNull()
+                        Icon(
+                            painter = painterResource(
+                                if (row.item.isMoment) R.drawable.ic_moment_span else R.drawable.ic_thing_point,
+                            ),
+                            contentDescription = null,
+                            tint = firstTag?.let { Color(it.color) }
+                                ?: if (row.item.isMoment) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            row.item.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = if (row.item.isRunning) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        when {
+                            row.item.isRunning -> Text(
+                                "LIVE",
+                                style = MonoTimeStyle.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            row.durationMinutes != null -> Text(
+                                Formatters.duration(Duration.ofMinutes(row.durationMinutes)),
+                                style = MonoTimeStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-
-                    // 4. Compact 4-week calendar
-                    ConsistencyCard(
-                        snapshot = snapshot,
-                        selected = selectedCell,
-                        onSelect = { selectedCell = if (selectedCell?.date == it.date) null else it },
-                        onFilterDay = {
-                            onFilterDay(it)
-                            onDismiss()
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -176,7 +533,98 @@ fun InsightsDialog(
 }
 
 @Composable
-private fun TimeBudgetCard(snapshot: InsightsSnapshot) {
+private fun WeekBarsCard(
+    bars: List<DayBar>,
+    today: LocalDate,
+    onPickDay: (LocalDate) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().testTag("week_bars_card"),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "7-day pace",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "Tap a day to inspect",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                Modifier.fillMaxWidth().height(124.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                bars.forEach { bar ->
+                    val isToday = bar.date == today
+                    val barColor = when {
+                        bar.count == 0 -> MaterialTheme.colorScheme.surfaceContainerLowest
+                        isToday -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPickDay(bar.date) }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        val topText = when {
+                            bar.minutes >= 60 -> "${bar.minutes / 60}h"
+                            bar.minutes > 0 -> "${bar.minutes}m"
+                            bar.count > 0 -> "${bar.count}×"
+                            else -> ""
+                        }
+                        Text(
+                            topText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth(0.72f)
+                                .weight(1f),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(if (bar.count == 0) 0.08f else bar.share.coerceIn(0.14f, 1f))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(barColor),
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            bar.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isToday) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeBudgetCard(snapshot: InsightsSnapshot, heading: String) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -185,11 +633,11 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Text("Where your time went", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (snapshot.totalMomentMinutes == 0L) "0m" else Formatters.duration(Duration.ofMinutes(snapshot.totalMomentMinutes)),
-                        style = MonoMetricStyle.copy(fontSize = 28.dp.value.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) }),
+                        style = MonoMetricStyle.copy(fontSize = TextUnit(28f, TextUnitType.Sp)),
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -210,31 +658,42 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot) {
 
             if (snapshot.tagStats.isNotEmpty()) {
                 HorizontalDivider()
-                snapshot.tagStats.take(5).forEach { stat ->
-                    val color = stat.tag?.let { Color(it.color) } ?: MaterialTheme.colorScheme.outline
-                    val name = stat.tag?.name ?: "Untagged"
-                    val right = buildString {
-                        if (stat.minutes > 0) append(Formatters.duration(Duration.ofMinutes(stat.minutes))).append(" · ")
-                        append("${stat.count}")
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            ColorDot(color, size = 10)
-                            Spacer(Modifier.width(8.dp))
-                            Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(right, style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Box(
-                            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                        ) {
-                            Box(
-                                Modifier.fillMaxWidth(stat.share.coerceIn(0.05f, 1f)).height(8.dp).clip(CircleShape)
-                                    .background(color),
-                            )
-                        }
-                    }
-                }
+                TagBreakdownRows(snapshot.tagStats.take(5))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagBreakdownRows(stats: List<TagStat>) {
+    stats.forEach { stat ->
+        val color = stat.tag?.let { Color(it.color) } ?: MaterialTheme.colorScheme.outline
+        val name = stat.tag?.name ?: "Untagged"
+        val right = buildString {
+            if (stat.minutes > 0) append(Formatters.duration(Duration.ofMinutes(stat.minutes))).append(" · ")
+            append("${stat.count}")
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ColorDot(color, size = 10)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(right, style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(
+                Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(stat.share.coerceIn(0.05f, 1f)).height(8.dp).clip(CircleShape)
+                        .background(color),
+                )
             }
         }
     }
@@ -324,6 +783,7 @@ private fun ConsistencyCard(
     snapshot: InsightsSnapshot,
     selected: HeatmapCell?,
     onSelect: (HeatmapCell) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
     onFilterDay: (LocalDate) -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -344,7 +804,12 @@ private fun ConsistencyCard(
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Last 4 weeks", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                Text(
+                    "4-week consistency",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
                 Text(
                     "Streak ${snapshot.currentStreak}d · best ${snapshot.bestStreak}d",
                     style = MonoTimeStyle,
@@ -352,7 +817,6 @@ private fun ConsistencyCard(
                 )
             }
 
-            // Day header row (M T W T F S S)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 dayHeaders.forEach { d ->
                     Text(
@@ -365,7 +829,6 @@ private fun ConsistencyCard(
                 }
             }
 
-            // 4 rows (oldest week -> current week) × 7 days (Mon..Sun)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 snapshot.heatmapWeeks.forEach { week ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -418,11 +881,14 @@ private fun ConsistencyCard(
                         }
                         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    TextButton(onClick = { onOpenDay(cell.date) }) {
+                        Text("Day view")
+                    }
                     if (cell.totalCount > 0) {
                         TextButton(onClick = { onFilterDay(cell.date) }) {
                             Icon(Icons.Outlined.FilterAlt, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("View")
+                            Text("Filter")
                         }
                     }
                 }

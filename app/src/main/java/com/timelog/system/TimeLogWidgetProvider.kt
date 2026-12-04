@@ -380,6 +380,13 @@ class TimeLogWidgetProvider : AppWidgetProvider() {
             ContextCompat.getColor(context, R.color.widget_on_primary_amber),
             ContextCompat.getColor(context, R.color.widget_on_tonal_amber),
         )
+        AppAccent.MONO -> WidgetAccentStyle(
+            R.drawable.widget_btn_primary_mono,
+            R.drawable.widget_btn_tonal_mono,
+            ContextCompat.getColor(context, R.color.widget_primary_mono),
+            ContextCompat.getColor(context, R.color.widget_on_primary_mono),
+            ContextCompat.getColor(context, R.color.widget_on_tonal_mono),
+        )
     }
 
     companion object {

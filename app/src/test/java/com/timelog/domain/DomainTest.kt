@@ -168,19 +168,24 @@ class DomainTest {
         assertTrue(longTitle.validate()!!.contains("too long"))
     }
 
-    @Test fun `title autocomplete ranks prefix and frequency and remembers last-used tags`() {
+    @Test fun `title autocomplete hides on empty click, ranks time-of-day inline hint, and filters on typing`() {
         val logs = listOf(
             moment(1, "System study", at(2026, 11, 20, 9, 0), at(2026, 11, 20, 10, 0), listOf(work)),
             moment(2, "Study math", at(2026, 11, 25, 9, 0), at(2026, 11, 25, 10, 0), listOf(work)),
             moment(3, "Study math", at(2026, 11, 28, 9, 0), at(2026, 11, 28, 10, 0), listOf(travel)),
-            moment(4, "Study physics", at(2026, 11, 29, 9, 0), at(2026, 11, 29, 10, 0)),
-            thing(5, "Study note", at(2026, 12, 1, 9, 0)),
+            moment(4, "Night reading", at(2026, 11, 27, 22, 0), at(2026, 11, 27, 22, 45)),
+            moment(5, "Night reading", at(2026, 11, 29, 22, 15), at(2026, 11, 29, 23, 0)),
+            moment(6, "Study physics", at(2026, 11, 29, 9, 0), at(2026, 11, 29, 10, 0)),
+            thing(7, "Study note", at(2026, 12, 1, 9, 0)),
         )
-        val suggestions = logs.buildTitleSuggestions(LogType.MOMENT)
-        // Empty query (0 chars on tap) returns only recurring titles (logged 2+ times), ignoring 1-offs
-        assertEquals(listOf("Study math"), suggestions.matchQuery("").map { it.title })
+        val suggestions = logs.buildTitleSuggestions(LogType.MOMENT, zone)
+        // Empty query never pops a dropdown on click
+        assertTrue(suggestions.matchQuery("").isEmpty())
+        // Quiet inline suggestion adapts to the current hour of day (09:15 -> Study math; 22:10 -> Night reading)
+        assertEquals("Study math", suggestions.bestInlineSuggestion(nowMinuteOfDay = 9 * 60 + 15)?.title)
+        assertEquals("Night reading", suggestions.bestInlineSuggestion(nowMinuteOfDay = 22 * 60 + 10)?.title)
         // Typing "stu" prioritizes prefix matches ("Study math" x2 first, then "Study physics", then contains "System study")
-        val matches = suggestions.matchQuery("stu")
+        val matches = suggestions.matchQuery("stu", nowMinuteOfDay = 9 * 60 + 30)
         assertEquals(listOf("Study math", "Study physics", "System study"), matches.map { it.title })
         assertEquals(2, matches.first().count)
         assertEquals(setOf(travel.id), matches.first().lastTagIds)

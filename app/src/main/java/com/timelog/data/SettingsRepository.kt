@@ -21,12 +21,14 @@ enum class AppAccent(val label: String) {
     GREEN("Forest"),
     RED("Crimson"),
     AMBER("Amber"),
+    MONO("Mono"),
 }
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accent: AppAccent = AppAccent.PURPLE,
     val use24h: Boolean = true,
+    val onboardingSeen: Boolean = false,
 )
 
 interface SettingsRepository {
@@ -34,6 +36,7 @@ interface SettingsRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setAccent(accent: AppAccent)
     suspend fun setUse24h(value: Boolean)
+    suspend fun setOnboardingSeen(seen: Boolean)
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -49,6 +52,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val themeMode = stringPreferencesKey("theme_mode")
         val accent = stringPreferencesKey("app_accent")
         val use24h = booleanPreferencesKey("use_24h")
+        val onboardingSeen = booleanPreferencesKey("onboarding_seen")
     }
 
     override val settings: Flow<AppSettings> = store.data.map { p ->
@@ -58,6 +62,7 @@ class DataStoreSettingsRepository @Inject constructor(
             accent = p[Keys.accent]?.let { runCatching { AppAccent.valueOf(it) }.getOrNull() }
                 ?: AppAccent.PURPLE,
             use24h = p[Keys.use24h] ?: true,
+            onboardingSeen = p[Keys.onboardingSeen] ?: false,
         )
     }
 
@@ -74,5 +79,9 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun setUse24h(value: Boolean) {
         store.edit { p -> p[Keys.use24h] = value }
         surfaceRefresher.refresh()
+    }
+
+    override suspend fun setOnboardingSeen(seen: Boolean) {
+        store.edit { p -> p[Keys.onboardingSeen] = seen }
     }
 }

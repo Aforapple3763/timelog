@@ -36,4 +36,9 @@
     <color name="widget_on_primary_amber">#4E2600</color>
     <color name="widget_tonal_amber">#733F00</color>
     <color name="widget_on_tonal_amber">#FFDDB8</color>
+
+    <color name="widget_primary_mono">#E5E5EA</color>
+    <color name="widget_on_primary_mono">#18181B</color>
+    <color name="widget_tonal_mono">#323236</color>
+    <color name="widget_on_tonal_mono">#F4F4F6</color>
 </resources>

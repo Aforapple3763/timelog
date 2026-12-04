@@ -72,6 +72,7 @@ sealed interface DialogState {
     data object Filter : DialogState
     data object Insights : DialogState
     data object Settings : DialogState
+    data object Onboarding : DialogState
 }
 
 sealed interface UiEvent {
@@ -121,8 +122,8 @@ class MainViewModel @Inject constructor(
             todayGlance = InsightsCalculator.todayGlance(logs, now = nowInstant, zone = zone),
             tags = tags,
             places = places,
-            sessionSuggestions = logs.buildTitleSuggestions(LogType.MOMENT),
-            momentSuggestions = logs.buildTitleSuggestions(LogType.THING),
+            sessionSuggestions = logs.buildTitleSuggestions(LogType.MOMENT, zone),
+            momentSuggestions = logs.buildTitleSuggestions(LogType.THING, zone),
             filter = cleanFilter,
             settings = settings,
         )
@@ -138,7 +139,13 @@ class MainViewModel @Inject constructor(
     fun openFilter() = _dialog.update { DialogState.Filter }
     fun openInsights() = _dialog.update { DialogState.Insights }
     fun openSettings() = _dialog.update { DialogState.Settings }
+    fun openOnboarding() = _dialog.update { DialogState.Onboarding }
     fun closeDialog() = _dialog.update { DialogState.None }
+
+    fun dismissOnboarding() {
+        _dialog.update { if (it == DialogState.Onboarding) DialogState.None else it }
+        viewModelScope.launch { settingsRepository.setOnboardingSeen(true) }
+    }
 
     // --- search & filter --------------------------------------------------------------------
     fun setQuery(query: String) = filter.update { it.copy(query = query) }
