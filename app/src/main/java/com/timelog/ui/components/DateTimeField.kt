@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Schedule
@@ -65,12 +65,12 @@ fun DateTimeField(
     ) {
         Surface(
             onClick = { showDate = true },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.minimumInteractiveComponentSize(),
         ) {
             Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -83,6 +83,7 @@ fun DateTimeField(
                 Text(
                     Formatters.date(local.toLocalDate()),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -90,12 +91,12 @@ fun DateTimeField(
         }
         Surface(
             onClick = { showTime = true },
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.minimumInteractiveComponentSize(),
         ) {
             Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(

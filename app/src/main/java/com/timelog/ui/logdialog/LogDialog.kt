@@ -1,7 +1,6 @@
 package com.timelog.ui.logdialog
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +40,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -586,22 +584,30 @@ private fun TagPicker(
         if (!adding) {
             item(key = "add-tag") {
                 if (tags.isEmpty()) {
-                    InputChip(
-                        selected = false,
+                    Surface(
                         onClick = { adding = true },
-                        label = { Text("New tag") },
-                        leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) },
-                    )
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("add_tag_compact"),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            Text("New tag", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 } else {
                     Surface(
                         onClick = { adding = true },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.minimumInteractiveComponentSize().testTag("add_tag_compact"),
                     ) {
                         Box(
-                            Modifier.height(32.dp).padding(horizontal = 10.dp),
+                            Modifier.size(36.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

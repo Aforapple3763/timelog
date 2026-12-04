@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +46,7 @@ import com.timelog.domain.LogFilter
 import com.timelog.domain.Tag
 import com.timelog.domain.TypeFilter
 import com.timelog.ui.components.ExpressiveChoiceRow
+import com.timelog.ui.components.PillToggleChip
 import com.timelog.ui.components.TagChip
 import java.time.Instant
 import java.time.ZoneOffset
@@ -104,7 +104,10 @@ fun FilterDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             tags.forEach { tag ->
                                 TagChip(tag, tag.id in tagIds) {
                                     tagIds = if (tag.id in tagIds) tagIds - tag.id else tagIds + tag.id
@@ -115,22 +118,23 @@ fun FilterDialog(
                 }
 
                 FilterCard("Date range") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         listOf(
                             DateRangeFilter.AnyTime to "Any time",
                             DateRangeFilter.Today to "Today",
                             DateRangeFilter.Last7Days to "Last 7 days",
                             DateRangeFilter.Last30Days to "Last 30 days",
                         ).forEach { (value, label) ->
-                            FilterChip(selected = range == value, onClick = { range = value }, label = { Text(label) })
+                            PillToggleChip(label = label, selected = range == value, onClick = { range = value })
                         }
                         val custom = range as? DateRangeFilter.Custom
-                        FilterChip(
+                        PillToggleChip(
+                            label = custom?.let { "${Formatters.date(it.from)} – ${Formatters.date(it.to)}" } ?: "Custom…",
                             selected = custom != null,
                             onClick = { pickCustom = true },
-                            label = {
-                                Text(custom?.let { "${Formatters.date(it.from)} – ${Formatters.date(it.to)}" } ?: "Custom…")
-                            },
                         )
                     }
                 }

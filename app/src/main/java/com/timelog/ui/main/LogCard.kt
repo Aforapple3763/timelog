@@ -68,13 +68,30 @@ import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Position inside a Material 3 Expressive segmented day group (24dp outer corners, 6dp inner corners). */
-fun groupedCardShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(24.dp)
-    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-    index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-    else -> RoundedCornerShape(6.dp)
+/** Tile position inside a Material 3 Expressive segmented group (24dp outer corners, 6dp inner corners). */
+enum class CardTilePosition { SINGLE, TOP, MIDDLE, BOTTOM }
+
+private val SingleCardShape = RoundedCornerShape(24.dp)
+private val TopCardShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+private val MiddleCardShape = RoundedCornerShape(6.dp)
+private val BottomCardShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+
+fun cardTilePosition(index: Int, count: Int): CardTilePosition = when {
+    count <= 1 -> CardTilePosition.SINGLE
+    index == 0 -> CardTilePosition.TOP
+    index == count - 1 -> CardTilePosition.BOTTOM
+    else -> CardTilePosition.MIDDLE
 }
+
+fun CardTilePosition.toCardShape(): Shape = when (this) {
+    CardTilePosition.SINGLE -> SingleCardShape
+    CardTilePosition.TOP -> TopCardShape
+    CardTilePosition.MIDDLE -> MiddleCardShape
+    CardTilePosition.BOTTOM -> BottomCardShape
+}
+
+/** Position inside a Material 3 Expressive segmented day group (24dp outer corners, 6dp inner corners). */
+fun groupedCardShape(index: Int, count: Int): Shape = cardTilePosition(index, count).toCardShape()
 
 /** One Material 3 Expressive card in a day's segmented list: Moment (milestone) or Session (elapsed time). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -342,7 +359,7 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
             }
             val elapsed = Formatters.stopwatch(item.duration(now)!!)
             Text(
-                text = "$startPrefix → now · $elapsed",
+                text = "$startPrefix · $elapsed",
                 style = MonoTimeStyle,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,

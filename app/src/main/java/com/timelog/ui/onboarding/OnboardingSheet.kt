@@ -249,7 +249,7 @@ private fun SessionsMomentsVisual() {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("Deep work", style = MaterialTheme.typography.titleSmall)
-                Text("09:00 → now · 0:42:18", style = MonoTimeStyle, color = MaterialTheme.colorScheme.primary)
+                Text("09:00 · 0:42:18", style = MonoTimeStyle, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
