@@ -177,8 +177,8 @@ class DomainTest {
             thing(5, "Study note", at(2026, 12, 1, 9, 0)),
         )
         val suggestions = logs.buildTitleSuggestions(LogType.MOMENT)
-        // Empty query stays quiet
-        assertTrue(suggestions.matchQuery("").isEmpty())
+        // Empty query (0 chars on tap) returns only recurring titles (logged 2+ times), ignoring 1-offs
+        assertEquals(listOf("Study math"), suggestions.matchQuery("").map { it.title })
         // Typing "stu" prioritizes prefix matches ("Study math" x2 first, then "Study physics", then contains "System study")
         val matches = suggestions.matchQuery("stu")
         assertEquals(listOf("Study math", "Study physics", "System study"), matches.map { it.title })

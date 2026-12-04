@@ -112,10 +112,19 @@ fun List<LogItem>.buildTitleSuggestions(type: LogType): List<TitleSuggestion> =
         }
         .sortedWith(compareByDescending<TitleSuggestion> { it.count }.thenByDescending { it.lastUsed })
 
-/** Returns up to [limit] autocomplete matches while typing, prioritizing prefix matches, frequency, and recency. */
+/**
+ * Smart hybrid suggestion matcher:
+ * - Empty query (on tap): shows up to 3 genuinely recurring titles (logged 2+ times), ignoring one-offs.
+ * - Non-empty query (while typing): searches all past titles ranked by prefix match, frequency, and recency.
+ */
 fun List<TitleSuggestion>.matchQuery(query: String, limit: Int = 4): List<TitleSuggestion> {
     val q = query.trim()
-    if (q.isEmpty()) return emptyList()
+    if (q.isEmpty()) {
+        return asSequence()
+            .filter { it.count >= 2 }
+            .take(3)
+            .toList()
+    }
     return asSequence()
         .filter { s ->
             s.title.contains(q, ignoreCase = true) && !s.title.equals(q, ignoreCase = true)

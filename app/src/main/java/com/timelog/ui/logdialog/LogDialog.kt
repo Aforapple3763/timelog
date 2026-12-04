@@ -123,6 +123,7 @@ fun LogDialog(
                 ?: emptySet(),
         )
     }
+    var userModifiedTags by rememberSaveable { mutableStateOf(editing != null || prefillTagId != null) }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -249,7 +250,7 @@ fun LogDialog(
                                     onClick = {
                                         title = suggestion.title
                                         dismissedQuery = suggestion.title
-                                        if (editing == null && selectedTags.isEmpty() && matchedTags.isNotEmpty()) {
+                                        if (!userModifiedTags) {
                                             selectedTags = matchedTags.mapTo(HashSet()) { it.id }
                                         }
                                     },
@@ -359,9 +360,15 @@ fun LogDialog(
                     TagPicker(
                         tags = tags,
                         selected = selectedTags,
-                        onToggle = { id -> selectedTags = if (id in selectedTags) selectedTags - id else selectedTags + id },
+                        onToggle = { id ->
+                            userModifiedTags = true
+                            selectedTags = if (id in selectedTags) selectedTags - id else selectedTags + id
+                        },
                         onCreateTag = onCreateTag,
-                        onCreated = { selectedTags = selectedTags + it.id },
+                        onCreated = {
+                            userModifiedTags = true
+                            selectedTags = selectedTags + it.id
+                        },
                     )
                 }
             }
