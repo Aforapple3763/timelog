@@ -1,25 +1,29 @@
 package com.timelog.ui.main
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -48,10 +52,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxDefaults
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -61,24 +61,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.timelog.R
 import com.timelog.data.db.LogType
@@ -93,7 +97,7 @@ import com.timelog.ui.logdialog.LogDialog
 import com.timelog.ui.onboarding.OnboardingSheet
 import com.timelog.ui.settings.SettingsDialog
 import com.timelog.ui.theme.MonoTimeStyle
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -611,7 +615,6 @@ private fun LogList(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableLogRow(
     item: LogItem,
@@ -628,100 +631,144 @@ private fun SwipeableLogRow(
     val latestOnDelete by rememberUpdatedState(onDelete)
     val latestAllowRepeat by rememberUpdatedState(allowRepeat)
     val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val sysGestures = WindowInsets.systemGestures
-    // Guard outer edge of each card so Android's left/right system back gestures never fight card swipes.
-    val leftEdgeGuardPx = maxOf(
-        with(density) { 28.dp.toPx() },
-        sysGestures.getLeft(density, layoutDirection).toFloat() - with(density) { 16.dp.toPx() },
-    )
-    val rightEdgeGuardPx = maxOf(
-        with(density) { 28.dp.toPx() },
-        sysGestures.getRight(density, layoutDirection).toFloat() - with(density) { 16.dp.toPx() },
-    )
-    var swipeAllowed by remember { mutableStateOf(true) }
-    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
-    // Non-saveable state so Undo/restore with the same item.id never restores a stale EndToStart dismissal.
-    val dismissState = remember(item.id, positionalThreshold) {
-        SwipeToDismissBoxState(
-            initialValue = SwipeToDismissBoxValue.Settled,
-            positionalThreshold = positionalThreshold,
-        )
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
+    val repeatThresholdPx = with(density) { 88.dp.toPx() }
+    val deleteThresholdPx = with(density) { 112.dp.toPx() }
+    val maxRightPullPx = with(density) { 156.dp.toPx() }
+    var cardWidthPx by remember { mutableFloatStateOf(0f) }
+
+    val offsetX = remember(item.id) { Animatable(0f) }
+    var dragPos by remember(item.id) { mutableFloatStateOf(0f) }
+    var crossedThreshold by remember(item.id) { mutableStateOf(false) }
+
+    // Always ensure a newly mounted or Undo-restored row starts cleanly at 0 offset.
+    LaunchedEffect(item.id) {
+        dragPos = 0f
+        if (offsetX.value != 0f) offsetX.snapTo(0f)
+        crossedThreshold = false
     }
-    LaunchedEffect(dismissState, item.id) {
-        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
-            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+
+    val dragState = rememberDraggableState { delta ->
+        val next = when {
+            !latestAllowRepeat && dragPos + delta > 0f -> 0f
+            dragPos + delta > repeatThresholdPx -> {
+                // Gentle rubber-band resistance past the Repeat trigger threshold
+                (dragPos + delta * 0.35f).coerceAtMost(maxRightPullPx)
+            }
+            else -> (dragPos + delta).coerceIn(-maxOf(cardWidthPx, deleteThresholdPx * 2f), maxRightPullPx)
         }
-        snapshotFlow { dismissState.settledValue }
-            .distinctUntilChanged()
-            .collect { settled ->
-                when (settled) {
-                    SwipeToDismissBoxValue.EndToStart -> latestOnDelete()
-                    SwipeToDismissBoxValue.StartToEnd -> {
-                        if (latestAllowRepeat) latestOnRepeat()
-                        dismissState.reset()
-                    }
-                    SwipeToDismissBoxValue.Settled -> Unit
-                }
-            }
+        dragPos = next
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { offsetX.snapTo(next) }
+        val nowCrossed = (latestAllowRepeat && next >= repeatThresholdPx) || next <= -deleteThresholdPx
+        if (nowCrossed && !crossedThreshold) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        crossedThreshold = nowCrossed
     }
+
+    // Keep draggable on the stationary outer Box; only the inner card shifts via offset.
     Box(
-        modifier = modifier.pointerInput(leftEdgeGuardPx, rightEdgeGuardPx) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val x = down.position.x
-                val w = size.width.toFloat()
-                val inSafeMiddle = w > (leftEdgeGuardPx + rightEdgeGuardPx) &&
-                    x > leftEdgeGuardPx && x < (w - rightEdgeGuardPx)
-                swipeAllowed = inSafeMiddle
-                if (!inSafeMiddle) {
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                    } while (event.changes.any { it.pressed })
-                    swipeAllowed = true
-                }
-            }
-        },
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { cardWidthPx = it.width.toFloat() }
+            .clip(shape)
+            .draggable(
+                state = dragState,
+                orientation = Orientation.Horizontal,
+                onDragStarted = { dragPos = offsetX.value },
+                onDragStopped = { velocity ->
+                    val x = dragPos
+                    val triggerRepeat = latestAllowRepeat &&
+                        (x >= repeatThresholdPx || (velocity > 750f && x > repeatThresholdPx * 0.45f))
+                    val triggerDelete = x <= -deleteThresholdPx ||
+                        (velocity < -950f && x < -deleteThresholdPx * 0.45f)
+                    crossedThreshold = false
+                    when {
+                        triggerRepeat -> {
+                            latestOnRepeat()
+                            dragPos = 0f
+                            scope.launch {
+                                offsetX.animateTo(
+                                    0f,
+                                    spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                        }
+                        triggerDelete -> {
+                            scope.launch {
+                                val target = -maxOf(cardWidthPx, deleteThresholdPx * 2.5f)
+                                dragPos = target
+                                offsetX.animateTo(target, tween(150))
+                                latestOnDelete()
+                            }
+                        }
+                        else -> {
+                            dragPos = 0f
+                            scope.launch {
+                                offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                            }
+                        }
+                    }
+                },
+            ),
     ) {
-        SwipeToDismissBox(
-            state = dismissState,
-            gesturesEnabled = swipeAllowed,
-            enableDismissFromStartToEnd = allowRepeat && swipeAllowed,
-            enableDismissFromEndToStart = swipeAllowed,
-            backgroundContent = {
-                val dir = dismissState.dismissDirection
-                if (dir == SwipeToDismissBoxValue.StartToEnd && allowRepeat) {
-                    Row(
-                        Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.primaryContainer, shape)
-                            .padding(horizontal = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Replay,
-                            contentDescription = if (item.isMoment) "Start again" else "Log again",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (item.isMoment) "Start again" else "Log again",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                } else {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.errorContainer, shape)
-                            .padding(horizontal = 24.dp),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
-                    }
-                }
-            },
+        val currentOffset = offsetX.value
+        if (currentOffset > 1f && allowRepeat) {
+            val armed = currentOffset >= repeatThresholdPx
+            Row(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        if (armed) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.primaryContainer,
+                        shape,
+                    )
+                    .padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val fg = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                Icon(
+                    Icons.Outlined.Replay,
+                    contentDescription = if (item.isMoment) "Start again" else "Log again",
+                    tint = fg,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (item.isMoment) "Start again" else "Log again",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = fg,
+                )
+            }
+        } else if (currentOffset < -1f) {
+            val armed = currentOffset <= -deleteThresholdPx
+            Row(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        if (armed) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.errorContainer,
+                        shape,
+                    )
+                    .padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val fg = if (armed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
+                Text("Delete", style = MaterialTheme.typography.labelLarge, color = fg)
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.Delete, "Delete", tint = fg)
+            }
+        }
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) },
         ) {
             LogCard(
                 item = item,

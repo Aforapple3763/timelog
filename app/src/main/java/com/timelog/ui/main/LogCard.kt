@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -125,28 +126,19 @@ fun LogCard(
                 }
                 if (running) {
                     Spacer(Modifier.width(10.dp))
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (item.tags.isNotEmpty()) {
-                            TagEndBadge(tags = item.tags, onPrimarySurface = true)
-                        }
-                        Button(onClick = onStop, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                            Icon(Icons.Outlined.Stop, contentDescription = null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Stop")
-                        }
+                    Button(onClick = onStop, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Icon(Icons.Outlined.Stop, contentDescription = null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Stop")
                     }
                 } else if (item.tags.isNotEmpty()) {
                     Spacer(Modifier.width(10.dp))
-                    TagEndBadge(tags = item.tags, onPrimarySurface = false)
+                    TagEndBadge(tags = item.tags)
                 }
             }
             if (running) {
                 FlowingWaveBar(
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
             }
@@ -154,11 +146,10 @@ fun LogCard(
     }
 }
 
-/** Calm, unbroken continuous sine wave for active running Sessions (replaces choppy segmented indeterminate wave). */
+/** Smooth, lively continuous flowing wave for active running Sessions with a subtle forward-moving pulse. */
 @Composable
 private fun FlowingWaveBar(
     color: Color,
-    trackColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "session_wave")
@@ -166,29 +157,31 @@ private fun FlowingWaveBar(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            animation = tween(durationMillis = 900, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "wave_phase",
     )
-    Canvas(modifier = modifier.height(10.dp)) {
+    val shimmer by transition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wave_shimmer",
+    )
+    Canvas(modifier = modifier.height(12.dp)) {
         val w = size.width
+        if (w <= 0f) return@Canvas
         val midY = size.height / 2f
-        val strokePx = 2.6.dp.toPx()
-        val ampPx = 2.6.dp.toPx()
-        val wavelengthPx = 28.dp.toPx()
+        val strokePx = 2.8.dp.toPx()
+        val ampPx = 3.4.dp.toPx()
+        val wavelengthPx = 36.dp.toPx()
         val taperPx = 14.dp.toPx()
 
-        drawLine(
-            color = trackColor,
-            start = Offset(0f, midY),
-            end = Offset(w, midY),
-            strokeWidth = 1.8.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-
         val path = Path()
-        val step = 3f
+        val step = 2f
         var x = 0f
         var first = true
         while (x <= w) {
@@ -203,9 +196,21 @@ private fun FlowingWaveBar(
             }
             x += step
         }
+
+        val cx = w * shimmer
+        val band = w * 0.28f
+        val waveBrush = Brush.linearGradient(
+            colors = listOf(
+                color.copy(alpha = 0.52f),
+                color,
+                color.copy(alpha = 0.52f),
+            ),
+            start = Offset(cx - band, 0f),
+            end = Offset(cx + band, 0f),
+        )
         drawPath(
             path = path,
-            color = color,
+            brush = waveBrush,
             style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
@@ -213,13 +218,12 @@ private fun FlowingWaveBar(
 
 /** Compact right-aligned tag pill keeping the main event title and timestamp uncluttered. */
 @Composable
-private fun TagEndBadge(tags: List<Tag>, onPrimarySurface: Boolean) {
+private fun TagEndBadge(tags: List<Tag>) {
     val first = tags.first()
     val extra = tags.size - 1
     Surface(
         shape = CircleShape,
-        color = if (onPrimarySurface) MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.widthIn(max = 104.dp),
     ) {
         Row(
@@ -231,8 +235,7 @@ private fun TagEndBadge(tags: List<Tag>, onPrimarySurface: Boolean) {
             Text(
                 text = first.name,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (onPrimarySurface) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
