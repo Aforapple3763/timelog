@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,13 +54,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.timelog.R
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogItem
@@ -98,7 +92,6 @@ fun LogCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 76.dp),
         shape = shape,
-        border = if (running) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)) else null,
         colors = CardDefaults.cardColors(
             containerColor = if (running) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -348,18 +341,10 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
                 "${Formatters.dayLabel(startDate, today)} ${Formatters.time(item.start, use24h, zone)}"
             }
             val elapsed = Formatters.stopwatch(item.duration(now)!!)
-            val primaryColor = MaterialTheme.colorScheme.primary
-            val subColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
             Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)) {
-                        append(elapsed)
-                    }
-                    withStyle(SpanStyle(color = subColor, fontWeight = FontWeight.Normal, fontSize = 12.sp)) {
-                        append("  ·  since $startPrefix")
-                    }
-                },
+                text = "$startPrefix → now · $elapsed",
                 style = MonoTimeStyle,
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

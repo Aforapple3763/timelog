@@ -66,7 +66,7 @@ fun DateTimeField(
         Surface(
             onClick = { showDate = true },
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
             modifier = Modifier.minimumInteractiveComponentSize(),
         ) {
             Row(
@@ -91,7 +91,7 @@ fun DateTimeField(
         Surface(
             onClick = { showTime = true },
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
             modifier = Modifier.minimumInteractiveComponentSize(),
         ) {
             Row(

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,11 +14,17 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,10 +79,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -112,12 +121,15 @@ import com.timelog.ui.settings.SettingsDialog
 import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private enum class CardSwipeAnchor { Settled, Repeat, Delete }
 
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
@@ -297,7 +309,7 @@ fun MainContent(
                 )
             },
             snackbarHost = {
-                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 96.dp)) { data ->
+                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 110.dp)) { data ->
                     SwipeableSnackbar(data)
                 }
             },
@@ -311,7 +323,7 @@ fun MainContent(
                     state.totalCount == 0 -> EmptyState(
                         illustration = R.drawable.ill_empty_history,
                         title = "No logs yet",
-                        body = "Tap + to log right away, or slide + left for a Session and right for a Moment.",
+                        body = "Tap + to log right away, or press and slide + left for a Session or right for a Moment.",
                     )
                     state.runningLogs.isEmpty() && state.sections.isEmpty() -> EmptyState(
                         illustration = R.drawable.ill_empty_search,
@@ -330,13 +342,13 @@ fun MainContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 14.dp),
+                .padding(bottom = 16.dp),
         )
     }
 }
 
 /**
- * Swipe-to-dismiss Snackbar using Material 3 inverse surface tokens for reliable high contrast across all accents.
+ * Swipe-to-dismiss Snackbar using Material 3 inverse surface tokens for high contrast across all accents.
  */
 @Composable
 private fun SwipeableSnackbar(data: SnackbarData) {
@@ -400,10 +412,11 @@ private fun SwipeableSnackbar(data: SnackbarData) {
 }
 
 /**
- * Single primary '+' CTA:
- *  - Tap: opens New log directly (last-used type) with zero extra menu step.
- *  - Press & slide left/right (or hold briefly to peek): blooms Session (left) / Moment (right) pills
- *    and opens that exact type on release. Slide back to center to cancel.
+ * Material 3 Expressive Medium FAB (80dp container, 20dp resting corners -> circle morph on press, 28dp icon):
+ *  - Quick tap: opens New log directly (last-used type) with zero extra step.
+ *  - Press & slide left/right (or hold 140ms to peek): smoothly blooms a centered pill slider track
+ *    behind the FAB with zero layout jump; the circular FAB knob glides 1:1 into Session (left) or
+ *    Moment (right), morphs its icon + fires haptic feedback when armed, and opens that type on release.
  */
 @Composable
 private fun ExpressiveSlideFab(
@@ -417,133 +430,214 @@ private fun ExpressiveSlideFab(
     val latestDefault by rememberUpdatedState(defaultType)
     val latestOnPick by rememberUpdatedState(onPickType)
 
-    val revealThresholdPx = with(density) { 12.dp.toPx() }
-    val armThresholdPx = with(density) { 40.dp.toPx() }
-    val maxShiftPx = with(density) { 24.dp.toPx() }
+    val revealThresholdPx = with(density) { 10.dp.toPx() }
+    val armThresholdPx = with(density) { 46.dp.toPx() }
+    val maxSlidePx = with(density) { 92.dp.toPx() }
 
-    var showOptions by remember { mutableStateOf(false) }
+    var isPressed by remember { mutableStateOf(false) }
+    var trackVisible by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf<LogType?>(null) }
-    val thumbShift = remember { Animatable(0f) }
+    val knobOffset = remember { Animatable(0f) }
 
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed || trackVisible) 40.dp else 20.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "fab_corner",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = when {
+            armed != null -> 0.90f
+            isPressed -> 0.93f
+            else -> 1f
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "fab_scale",
+    )
+
+    // Fixed-height centered Box guarantees the FAB never jumps coordinates when the track blooms.
     Box(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().height(84.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // Centered pill slider track blooming behind the FAB while held or sliding
+        AnimatedVisibility(
+            visible = trackVisible,
+            enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.72f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+            exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.76f, animationSpec = tween(100)),
         ) {
-            AnimatedVisibility(
-                visible = showOptions,
-                enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
-                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.85f, animationSpec = tween(110)),
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 4.dp,
+                modifier = Modifier.width(296.dp).height(64.dp),
             ) {
-                SlideChoicePill(
-                    label = "Session",
-                    iconRes = R.drawable.ic_moment_span,
-                    armed = armed == LogType.MOMENT,
-                )
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val leftColor by animateColorAsState(
+                        if (armed == LogType.MOMENT) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        label = "left_fg",
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_moment_span),
+                            contentDescription = null,
+                            tint = leftColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            "Session",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = leftColor,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    val rightColor by animateColorAsState(
+                        if (armed == LogType.THING) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        label = "right_fg",
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "Moment",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = rightColor,
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_thing_point),
+                            contentDescription = null,
+                            tint = rightColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
+        }
 
-            // Stationary hit target handles gestures so sliding the visual FAB never shifts pointer coordinates.
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "New log"
-                        onClick {
-                            latestOnPick(latestDefault)
-                            true
+        // Stationary 80dp M3E Medium FAB hit target (keeps pointer coordinates rock-solid during slide)
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "New log"
+                    onClick {
+                        latestOnPick(latestDefault)
+                        true
+                    }
+                }
+                .testTag("add_log")
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = true)
+                        isPressed = true
+                        var heldReveal = false
+                        var dragged = false
+                        var currentArmed: LogType? = null
+                        var cancelled = false
+
+                        val holdJob = scope.launch {
+                            delay(145)
+                            heldReveal = true
+                            trackVisible = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                if (change == null || !change.pressed) break
+                                if (change.isConsumed) {
+                                    cancelled = true
+                                    break
+                                }
+                                val dx = change.position.x - down.position.x
+                                if (!dragged && abs(dx) >= revealThresholdPx) {
+                                    dragged = true
+                                    trackVisible = true
+                                }
+                                if (dragged || heldReveal) {
+                                    change.consume()
+                                    val slide = dx.coerceIn(-maxSlidePx, maxSlidePx)
+                                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        knobOffset.snapTo(slide)
+                                    }
+                                    val nextArmed = when {
+                                        dx <= -armThresholdPx -> LogType.MOMENT
+                                        dx >= armThresholdPx -> LogType.THING
+                                        else -> null
+                                    }
+                                    if (nextArmed != currentArmed) {
+                                        currentArmed = nextArmed
+                                        armed = nextArmed
+                                        if (nextArmed != null) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+                            }
+                        } finally {
+                            holdJob.cancel()
+                            val finalArmed = currentArmed
+                            isPressed = false
+                            trackVisible = false
+                            armed = null
+                            scope.launch {
+                                knobOffset.animateTo(
+                                    0f,
+                                    spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                            if (!cancelled) {
+                                when {
+                                    finalArmed != null -> latestOnPick(finalArmed)
+                                    !heldReveal && !dragged -> latestOnPick(latestDefault)
+                                }
+                            }
                         }
                     }
-                    .testTag("add_log")
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = true)
-                            var heldReveal = false
-                            var dragged = false
-                            var currentArmed: LogType? = null
-                            var cancelled = false
-
-                            val holdJob = scope.launch {
-                                delay(170)
-                                heldReveal = true
-                                showOptions = true
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                        ?: event.changes.firstOrNull()
-                                    if (change == null || !change.pressed) break
-                                    if (change.isConsumed) {
-                                        cancelled = true
-                                        break
-                                    }
-                                    val dx = change.position.x - down.position.x
-                                    if (!dragged && abs(dx) >= revealThresholdPx) {
-                                        dragged = true
-                                        showOptions = true
-                                    }
-                                    if (dragged || heldReveal) {
-                                        change.consume()
-                                        val shift = (dx * 0.30f).coerceIn(-maxShiftPx, maxShiftPx)
-                                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                            thumbShift.snapTo(shift)
-                                        }
-                                        val nextArmed = when {
-                                            dx <= -armThresholdPx -> LogType.MOMENT
-                                            dx >= armThresholdPx -> LogType.THING
-                                            else -> null
-                                        }
-                                        if (nextArmed != currentArmed) {
-                                            currentArmed = nextArmed
-                                            armed = nextArmed
-                                            if (nextArmed != null) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                        }
-                                    }
-                                }
-                            } finally {
-                                holdJob.cancel()
-                                val finalArmed = currentArmed
-                                showOptions = false
-                                armed = null
-                                scope.launch {
-                                    thumbShift.animateTo(
-                                        0f,
-                                        spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium,
-                                        ),
-                                    )
-                                }
-                                if (!cancelled) {
-                                    when {
-                                        finalArmed != null -> latestOnPick(finalArmed)
-                                        !heldReveal && !dragged -> latestOnPick(latestDefault)
-                                    }
-                                }
-                            }
-                        }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(cornerRadius),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = if (isPressed) 8.dp else 6.dp,
+                modifier = Modifier
+                    .size(80.dp)
+                    .offset { IntOffset(knobOffset.value.roundToInt(), 0) }
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
                     },
-                contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .offset { IntOffset(thumbShift.value.roundToInt(), 0) },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
+                Box(contentAlignment = Alignment.Center) {
+                    when (armed) {
+                        LogType.MOMENT -> Icon(
+                            painterResource(R.drawable.ic_moment_span),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        LogType.THING -> Icon(
+                            painterResource(R.drawable.ic_thing_point),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        null -> Icon(
                             imageVector = Icons.Filled.Add,
                             contentDescription = null,
                             modifier = Modifier.size(28.dp),
@@ -551,50 +645,6 @@ private fun ExpressiveSlideFab(
                     }
                 }
             }
-
-            AnimatedVisibility(
-                visible = showOptions,
-                enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
-                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.85f, animationSpec = tween(110)),
-            ) {
-                SlideChoicePill(
-                    label = "Moment",
-                    iconRes = R.drawable.ic_thing_point,
-                    armed = armed == LogType.THING,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SlideChoicePill(
-    label: String,
-    iconRes: Int,
-    armed: Boolean,
-) {
-    val bg by animateColorAsState(
-        if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        label = "pill_bg",
-    )
-    val fg by animateColorAsState(
-        if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        label = "pill_fg",
-    )
-    val scale by animateFloatAsState(if (armed) 1.08f else 1f, label = "pill_scale")
-    Surface(
-        shape = CircleShape,
-        color = bg,
-        shadowElevation = if (armed) 6.dp else 2.dp,
-        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(painterResource(iconRes), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
         }
     }
 }
@@ -809,14 +859,51 @@ private fun LogList(
 ) {
     val today = LocalDate.now()
     val now = Instant.now()
+
+    // Reactive maps read INSIDE LazyColumn item{} bodies so moving a stopped session into TODAY
+    // always updates sibling card corner tiling and headers immediately, even at unchanged flat indices.
+    val itemsById = remember(state.runningLogs, state.sections) {
+        buildMap<Long, LogItem> {
+            state.runningLogs.forEach { put(it.id, it) }
+            state.sections.forEach { section -> section.items.forEach { put(it.id, it) } }
+        }
+    }
+    val shapesById = remember(state.runningLogs, state.sections) {
+        buildMap<Long, Shape> {
+            val rc = state.runningLogs.size
+            state.runningLogs.forEachIndexed { idx, item -> put(item.id, groupedCardShape(idx, rc)) }
+            state.sections.forEach { section ->
+                val count = section.items.size
+                section.items.forEachIndexed { idx, item -> put(item.id, groupedCardShape(idx, count)) }
+            }
+        }
+    }
+    val sectionSummaries = remember(state.sections, now) {
+        state.sections.associate { section ->
+            val dayMins = section.items.filter { it.isMoment }.sumOf { it.duration(now)?.toMinutes() ?: 0L }
+            val summary = buildString {
+                if (dayMins > 0) append(Formatters.duration(Duration.ofMinutes(dayMins))).append(" · ")
+                append(if (section.items.size == 1) "1 log" else "${section.items.size} logs")
+            }
+            section.date to summary
+        }
+    }
+    val latestItems by rememberUpdatedState(itemsById)
+    val latestShapes by rememberUpdatedState(shapesById)
+    val latestSummaries by rememberUpdatedState(sectionSummaries)
+    val latestRunningCount by rememberUpdatedState(state.runningLogs.size)
+    val latestUse24h by rememberUpdatedState(state.settings.use24h)
+    val latestFirstSectionDate by rememberUpdatedState(state.sections.firstOrNull()?.date)
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().testTag("log_list"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (state.runningLogs.isNotEmpty()) {
             item(key = "running-header", contentType = "header") {
+                val count = latestRunningCount
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -830,40 +917,39 @@ private fun LogList(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        if (state.runningLogs.size == 1) "1 live" else "${state.runningLogs.size} live",
+                        if (count == 1) "1 live" else "$count live",
                         style = MonoTimeStyle,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
-            val runningCount = state.runningLogs.size
-            state.runningLogs.forEachIndexed { idx, item ->
-                item(key = item.id, contentType = "log") {
+            state.runningLogs.forEach { initialItem ->
+                val id = initialItem.id
+                item(key = id, contentType = "log") {
+                    val currentItem = latestItems[id] ?: initialItem
+                    val currentShape = latestShapes[id] ?: RoundedCornerShape(24.dp)
                     SwipeableLogRow(
-                        item = item,
-                        use24h = state.settings.use24h,
-                        shape = groupedCardShape(idx, runningCount),
-                        onOpen = { onOpen(item) },
-                        onStop = { onStop(item) },
-                        onRepeat = { onRepeat(item) },
-                        onDelete = { onDelete(item) },
+                        item = currentItem,
+                        use24h = latestUse24h,
+                        shape = currentShape,
+                        onOpen = { onOpen(currentItem) },
+                        onStop = { onStop(currentItem) },
+                        onRepeat = { onRepeat(currentItem) },
+                        onDelete = { onDelete(currentItem) },
                         modifier = Modifier.animateItem(),
                     )
                 }
             }
         }
-        state.sections.forEachIndexed { sectionIdx, section ->
-            item(key = "day-${section.date}", contentType = "header") {
-                val dayMins = section.items.filter { it.isMoment }.sumOf { it.duration(now)?.toMinutes() ?: 0L }
-                val summary = buildString {
-                    if (dayMins > 0) append(Formatters.duration(Duration.ofMinutes(dayMins))).append(" · ")
-                    append(if (section.items.size == 1) "1 log" else "${section.items.size} logs")
-                }
+        state.sections.forEach { section ->
+            val date = section.date
+            item(key = "day-$date", contentType = "header") {
+                val isTopSection = date == latestFirstSectionDate && latestRunningCount == 0
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(
-                            top = if (sectionIdx == 0 && state.runningLogs.isEmpty()) 4.dp else 18.dp,
+                            top = if (isTopSection) 4.dp else 18.dp,
                             bottom = 6.dp,
                             start = 6.dp,
                             end = 6.dp,
@@ -871,29 +957,31 @@ private fun LogList(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        Formatters.dayLabel(section.date, today).uppercase(),
+                        Formatters.dayLabel(date, today).uppercase(),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        summary,
+                        latestSummaries[date].orEmpty(),
                         style = MonoTimeStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            val count = section.items.size
-            section.items.forEachIndexed { idx, item ->
-                item(key = item.id, contentType = "log") {
+            section.items.forEach { initialItem ->
+                val id = initialItem.id
+                item(key = id, contentType = "log") {
+                    val currentItem = latestItems[id] ?: initialItem
+                    val currentShape = latestShapes[id] ?: RoundedCornerShape(24.dp)
                     SwipeableLogRow(
-                        item = item,
-                        use24h = state.settings.use24h,
-                        shape = groupedCardShape(idx, count),
-                        onOpen = { onOpen(item) },
-                        onStop = { onStop(item) },
-                        onRepeat = { onRepeat(item) },
-                        onDelete = { onDelete(item) },
+                        item = currentItem,
+                        use24h = latestUse24h,
+                        shape = currentShape,
+                        onOpen = { onOpen(currentItem) },
+                        onStop = { onStop(currentItem) },
+                        onRepeat = { onRepeat(currentItem) },
+                        onDelete = { onDelete(currentItem) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -902,11 +990,16 @@ private fun LogList(
     }
 }
 
+/**
+ * Silky 1:1 full-card AnchoredDraggable swipe matching the smooth momentum & spring feel of
+ * Material's SwipeToDismissBox, with reliable 28% threshold in both directions, single-fire Repeat,
+ * and guaranteed clean Undo restore.
+ */
 @Composable
 private fun SwipeableLogRow(
     item: LogItem,
     use24h: Boolean,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
     onOpen: () -> Unit,
     onStop: () -> Unit,
     onRepeat: () -> Unit,
@@ -917,38 +1010,48 @@ private fun SwipeableLogRow(
     val latestOnRepeat by rememberUpdatedState(onRepeat)
     val latestOnDelete by rememberUpdatedState(onDelete)
     val latestAllowRepeat by rememberUpdatedState(allowRepeat)
-    val density = LocalDensity.current
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
 
-    val repeatThresholdPx = with(density) { 88.dp.toPx() }
-    val deleteThresholdPx = with(density) { 112.dp.toPx() }
-    val maxRightPullPx = with(density) { 156.dp.toPx() }
     var cardWidthPx by remember { mutableFloatStateOf(0f) }
+    val dragState = remember(item.id) {
+        AnchoredDraggableState(initialValue = CardSwipeAnchor.Settled)
+    }
+    val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
+        state = dragState,
+        positionalThreshold = { distance -> distance * 0.28f },
+    )
 
-    val offsetX = remember(item.id) { Animatable(0f) }
-    var dragPos by remember(item.id) { mutableFloatStateOf(0f) }
-    var crossedThreshold by remember(item.id) { mutableStateOf(false) }
-
-    LaunchedEffect(item.id) {
-        dragPos = 0f
-        if (offsetX.value != 0f) offsetX.snapTo(0f)
-        crossedThreshold = false
+    LaunchedEffect(cardWidthPx, allowRepeat) {
+        if (cardWidthPx > 0f) {
+            val anchors = DraggableAnchors {
+                CardSwipeAnchor.Settled at 0f
+                CardSwipeAnchor.Delete at -cardWidthPx
+                if (allowRepeat) CardSwipeAnchor.Repeat at cardWidthPx
+            }
+            val nextTarget = if (!allowRepeat && dragState.targetValue == CardSwipeAnchor.Repeat) {
+                CardSwipeAnchor.Settled
+            } else {
+                dragState.targetValue
+            }
+            dragState.updateAnchors(anchors, newTarget = nextTarget)
+        }
     }
 
-    val dragState = rememberDraggableState { delta ->
-        val next = when {
-            !latestAllowRepeat && dragPos + delta > 0f -> 0f
-            dragPos + delta > repeatThresholdPx -> (dragPos + delta * 0.35f).coerceAtMost(maxRightPullPx)
-            else -> (dragPos + delta).coerceIn(-maxOf(cardWidthPx, deleteThresholdPx * 2f), maxRightPullPx)
+    LaunchedEffect(dragState, item.id) {
+        if (dragState.settledValue != CardSwipeAnchor.Settled) {
+            dragState.snapTo(CardSwipeAnchor.Settled)
         }
-        dragPos = next
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { offsetX.snapTo(next) }
-        val nowCrossed = (latestAllowRepeat && next >= repeatThresholdPx) || next <= -deleteThresholdPx
-        if (nowCrossed && !crossedThreshold) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-        crossedThreshold = nowCrossed
+        snapshotFlow { dragState.settledValue }
+            .distinctUntilChanged()
+            .collect { settled ->
+                when (settled) {
+                    CardSwipeAnchor.Delete -> latestOnDelete()
+                    CardSwipeAnchor.Repeat -> {
+                        if (latestAllowRepeat) latestOnRepeat()
+                        dragState.animateTo(CardSwipeAnchor.Settled)
+                    }
+                    CardSwipeAnchor.Settled -> Unit
+                }
+            }
     }
 
     Box(
@@ -956,101 +1059,52 @@ private fun SwipeableLogRow(
             .fillMaxWidth()
             .onSizeChanged { cardWidthPx = it.width.toFloat() }
             .clip(shape)
-            .draggable(
+            .anchoredDraggable(
                 state = dragState,
                 orientation = Orientation.Horizontal,
-                onDragStarted = { dragPos = offsetX.value },
-                onDragStopped = { velocity ->
-                    val x = dragPos
-                    val triggerRepeat = latestAllowRepeat &&
-                        (x >= repeatThresholdPx || (velocity > 750f && x > repeatThresholdPx * 0.45f))
-                    val triggerDelete = x <= -deleteThresholdPx ||
-                        (velocity < -950f && x < -deleteThresholdPx * 0.45f)
-                    crossedThreshold = false
-                    when {
-                        triggerRepeat -> {
-                            latestOnRepeat()
-                            dragPos = 0f
-                            scope.launch {
-                                offsetX.animateTo(
-                                    0f,
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                                )
-                            }
-                        }
-                        triggerDelete -> {
-                            scope.launch {
-                                val target = -maxOf(cardWidthPx, deleteThresholdPx * 2.5f)
-                                dragPos = target
-                                offsetX.animateTo(target, tween(150))
-                                latestOnDelete()
-                            }
-                        }
-                        else -> {
-                            dragPos = 0f
-                            scope.launch {
-                                offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                            }
-                        }
-                    }
-                },
+                flingBehavior = flingBehavior,
             ),
     ) {
-        val currentOffset = offsetX.value
+        val currentOffset = dragState.offset.takeIf { !it.isNaN() } ?: 0f
         if (currentOffset > 1f && allowRepeat) {
-            val armed = currentOffset >= repeatThresholdPx
             Row(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        if (armed) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.primaryContainer,
-                        shape,
-                    )
+                    .background(MaterialTheme.colorScheme.primaryContainer, shape)
                     .padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val fg = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
                 Icon(
                     Icons.Outlined.Replay,
                     contentDescription = if (item.isMoment) "Start again" else "Log again",
-                    tint = fg,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (item.isMoment) "Start again" else "Log again",
                     style = MaterialTheme.typography.labelLarge,
-                    color = fg,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         } else if (currentOffset < -1f) {
-            val armed = currentOffset <= -deleteThresholdPx
-            Row(
+            Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        if (armed) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.errorContainer,
-                        shape,
-                    )
+                    .background(MaterialTheme.colorScheme.errorContainer, shape)
                     .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                val fg = if (armed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
-                Text("Delete", style = MaterialTheme.typography.labelLarge, color = fg)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Outlined.Delete, "Delete", tint = fg)
+                Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
 
         Box(
             Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) },
+                .offset {
+                    val x = dragState.offset.takeIf { !it.isNaN() } ?: 0f
+                    IntOffset(x.roundToInt(), 0)
+                },
         ) {
             LogCard(
                 item = item,
