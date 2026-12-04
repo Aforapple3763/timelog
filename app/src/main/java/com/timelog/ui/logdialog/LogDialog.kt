@@ -2,10 +2,10 @@ package com.timelog.ui.logdialog
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,12 +87,13 @@ import com.timelog.ui.theme.TagPalette
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Compact Material 3 Expressive ModalBottomSheet for creating & editing Sessions and Moments.
- * Uses subtle tonal surface cards to cleanly separate Entry, Time, and Tags without excess whitespace,
- * provides a while-typing title autocomplete menu with auto-tag fill, and keeps tags on a single scrollable line.
+ * Distilled Material 3 Expressive ModalBottomSheet for creating & editing Sessions and Moments.
+ * Flat breathing sections without nested card-in-card borders, quiet time-of-day Fill pill,
+ * 1+ char autocomplete with auto-tag fill, and single-line scrollable tags.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,6 +143,8 @@ fun LogDialog(
     val keyboard = LocalSoftwareKeyboardController.current
     val close = { keyboard?.hide(); onDismiss() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val zone = ZoneId.systemDefault()
+    val showQuickTimeOffsets = editing == null || start.atZone(zone).toLocalDate() == LocalDate.now(zone)
 
     ModalBottomSheet(
         onDismissRequest = close,
@@ -156,7 +159,7 @@ fun LogDialog(
                 .navigationBarsPadding(),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -171,7 +174,7 @@ fun LogDialog(
                 options = listOf(LogType.MOMENT to "Sessions", LogType.THING to "Moments"),
                 selected = type,
                 onSelect = { type = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 itemTag = { if (it == LogType.MOMENT) "tab_sessions" else "tab_moments" },
             )
 
@@ -179,187 +182,185 @@ fun LogDialog(
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Card 1: Title with quiet time-of-day inline Fill pill + 1+ char autocomplete dropdown
-                SheetSectionCard {
-                    val tagsById = remember(tags) { tags.associateBy { it.id } }
-                    val nowMinuteOfDay = remember(now) {
-                        val lt = now.atZone(ZoneId.systemDefault()).toLocalTime()
-                        lt.hour * 60 + lt.minute
-                    }
-                    var titleFocused by remember { mutableStateOf(false) }
-                    var dismissedQuery by remember { mutableStateOf<String?>(null) }
-                    val pool = if (type == LogType.THING) momentSuggestions else sessionSuggestions
-                    val inlineHint = remember(pool, editing, title, nowMinuteOfDay) {
-                        if (editing == null && title.isEmpty()) pool.bestInlineSuggestion(nowMinuteOfDay) else null
-                    }
-                    val matches = remember(pool, title, nowMinuteOfDay) {
-                        pool.matchQuery(title, limit = 4, nowMinuteOfDay = nowMinuteOfDay)
-                    }
-                    val showAutocomplete = titleFocused && title.isNotBlank() && matches.isNotEmpty() && dismissedQuery != title
+                // Section 1: Title + optional Note
+                val tagsById = remember(tags) { tags.associateBy { it.id } }
+                val nowMinuteOfDay = remember(now) {
+                    val lt = now.atZone(zone).toLocalTime()
+                    lt.hour * 60 + lt.minute
+                }
+                var titleFocused by remember { mutableStateOf(false) }
+                var dismissedQuery by remember { mutableStateOf<String?>(null) }
+                val pool = if (type == LogType.THING) momentSuggestions else sessionSuggestions
+                val inlineHint = remember(pool, editing, title, nowMinuteOfDay) {
+                    if (editing == null && title.isEmpty()) pool.bestInlineSuggestion(nowMinuteOfDay) else null
+                }
+                val matches = remember(pool, title, nowMinuteOfDay) {
+                    pool.matchQuery(title, limit = 4, nowMinuteOfDay = nowMinuteOfDay)
+                }
+                val showAutocomplete = titleFocused && title.isNotBlank() && matches.isNotEmpty() && dismissedQuery != title
 
-                    ExposedDropdownMenuBox(
-                        expanded = showAutocomplete,
-                        onExpandedChange = {},
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = {
-                                title = it
-                                dismissedQuery = null
-                            },
-                            label = { Text("Title") },
-                            placeholder = {
-                                val text = inlineHint?.let { "e.g. ${it.title}" }
-                                    ?: if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session"
-                                Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            trailingIcon = if (inlineHint != null) ({
-                                val hintTags = inlineHint.lastTagIds.mapNotNull { tagsById[it] }
-                                Surface(
-                                    onClick = {
-                                        title = inlineHint.title
-                                        dismissedQuery = inlineHint.title
-                                        if (!userModifiedTags) {
-                                            selectedTags = hintTags.mapTo(HashSet()) { it.id }
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier
-                                        .padding(end = 8.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("fill_inline_suggestion"),
+                ExposedDropdownMenuBox(
+                    expanded = showAutocomplete,
+                    onExpandedChange = {},
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = {
+                            title = it
+                            dismissedQuery = null
+                        },
+                        label = { Text("Title") },
+                        placeholder = {
+                            val text = inlineHint?.let { "e.g. ${it.title}" }
+                                ?: if (type == LogType.THING) "e.g. Reached home" else "e.g. Study session"
+                            Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        },
+                        trailingIcon = if (inlineHint != null) ({
+                            val hintTags = inlineHint.lastTagIds.mapNotNull { tagsById[it] }
+                            Surface(
+                                onClick = {
+                                    title = inlineHint.title
+                                    dismissedQuery = inlineHint.title
+                                    if (!userModifiedTags) {
+                                        selectedTags = hintTags.mapTo(HashSet()) { it.id }
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("fill_inline_suggestion"),
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
+                                    hintTags.firstOrNull()?.let { ColorDot(Color(it.color), size = 7) }
+                                    Text(
+                                        "Fill",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }) else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        isError = showErrors && title.isBlank(),
+                        supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                            .onFocusChanged { titleFocused = it.isFocused }
+                            .testTag("title"),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = showAutocomplete,
+                        onDismissRequest = { dismissedQuery = title },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ) {
+                        matches.forEach { suggestion ->
+                            val matchedTags = suggestion.lastTagIds.mapNotNull { tagsById[it] }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        suggestion.title,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = if (matchedTags.isNotEmpty() || suggestion.count > 1) ({
                                     Row(
-                                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     ) {
-                                        hintTags.firstOrNull()?.let { ColorDot(Color(it.color), size = 7) }
-                                        Text(
-                                            "Fill",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        )
+                                        matchedTags.take(2).forEach { tag ->
+                                            ColorDot(Color(tag.color), size = 8)
+                                        }
+                                        if (suggestion.count > 1) {
+                                            Text(
+                                                "×${suggestion.count}",
+                                                style = MonoTimeStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
-                                }
-                            }) else null,
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            isError = showErrors && title.isBlank(),
-                            supportingText = if (showErrors && title.isBlank()) ({ Text("Title is required") }) else null,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
-                                .onFocusChanged { titleFocused = it.isFocused }
-                                .testTag("title"),
-                        )
-                        ExposedDropdownMenu(
-                            expanded = showAutocomplete,
-                            onDismissRequest = { dismissedQuery = title },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        ) {
-                            matches.forEach { suggestion ->
-                                val matchedTags = suggestion.lastTagIds.mapNotNull { tagsById[it] }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            suggestion.title,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingIcon = if (matchedTags.isNotEmpty() || suggestion.count > 1) ({
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        ) {
-                                            matchedTags.take(2).forEach { tag ->
-                                                ColorDot(Color(tag.color), size = 8)
-                                            }
-                                            if (suggestion.count > 1) {
-                                                Text(
-                                                    "×${suggestion.count}",
-                                                    style = MonoTimeStyle,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                    }) else null,
-                                    onClick = {
-                                        title = suggestion.title
-                                        dismissedQuery = suggestion.title
-                                        if (!userModifiedTags) {
-                                            selectedTags = matchedTags.mapTo(HashSet()) { it.id }
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    if (!noteOpen) {
-                        TextButton(
-                            onClick = { noteOpen = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("add_note_btn"),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.StickyNote2,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                }) else null,
+                                onClick = {
+                                    title = suggestion.title
+                                    dismissedQuery = suggestion.title
+                                    if (!userModifiedTags) {
+                                        selectedTags = matchedTags.mapTo(HashSet()) { it.id }
+                                    }
+                                },
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add note")
                         }
-                    } else {
-                        val noteFocus = remember { FocusRequester() }
-                        LaunchedEffect(Unit) {
-                            if (editing == null && note.isEmpty()) noteFocus.requestFocus()
-                        }
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it },
-                            label = { Text("Note") },
-                            placeholder = { Text("Optional context (e.g. Chapter 4)") },
-                            maxLines = 3,
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        note = ""
-                                        noteOpen = false
-                                    },
-                                ) {
-                                    Icon(Icons.Outlined.Close, "Remove note", modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().focusRequester(noteFocus).testTag("description"),
-                        )
                     }
                 }
 
-                // Card 2: Time (with quick -5m / -15m / -30m offset chips)
-                SheetSectionCard {
+                if (!noteOpen) {
+                    TextButton(
+                        onClick = { noteOpen = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("add_note_btn"),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.StickyNote2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add note")
+                    }
+                } else {
+                    val noteFocus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) {
+                        if (editing == null && note.isEmpty()) noteFocus.requestFocus()
+                    }
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Note") },
+                        placeholder = { Text("Optional context (e.g. Chapter 4)") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(14.dp),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    note = ""
+                                    noteOpen = false
+                                },
+                            ) {
+                                Icon(Icons.Outlined.Close, "Remove note", modifier = Modifier.size(18.dp))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().focusRequester(noteFocus).testTag("description"),
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Section 2: Time
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TimeHeaderRow(
                         label = if (type == LogType.THING) "Time" else "Start",
+                        showQuickOffsets = showQuickTimeOffsets,
                         onPickOffsetMinutes = { mins -> start = Instant.now().minusSeconds(mins * 60L) },
                     )
                     DateTimeField(start, { start = it }, use24h)
 
                     if (type == LogType.MOMENT) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.padding(vertical = 2.dp),
-                        )
+                        Spacer(Modifier.height(2.dp))
                         SectionLabel("End")
                         val b = end
                         if (b == null) {
@@ -400,8 +401,10 @@ fun LogDialog(
                     }
                 }
 
-                // Card 3: Tags
-                SheetSectionCard {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Section 3: Tags
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel("Tags")
                     TagPicker(
                         tags = tags,
@@ -419,9 +422,9 @@ fun LogDialog(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (editing != null) {
@@ -482,43 +485,41 @@ fun LogDialog(
 }
 
 @Composable
-private fun SheetSectionCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-private fun TimeHeaderRow(label: String, onPickOffsetMinutes: (Int) -> Unit) {
+private fun TimeHeaderRow(
+    label: String,
+    showQuickOffsets: Boolean,
+    onPickOffsetMinutes: (Int) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionLabel(label, Modifier.weight(1f))
-        listOf(0 to "Now", 5 to "-5m", 15 to "-15m", 30 to "-30m").forEach { (mins, text) ->
-            Surface(
-                onClick = { onPickOffsetMinutes(mins) },
-                shape = CircleShape,
-                color = if (mins == 0) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.minimumInteractiveComponentSize(),
+        SectionLabel(label)
+        if (showQuickOffsets) {
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text,
-                    style = MonoTimeStyle,
-                    color = if (mins == 0) MaterialTheme.colorScheme.onSecondaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                )
+                listOf(0 to "Now", 5 to "-5m", 15 to "-15m", 30 to "-30m").forEach { (mins, text) ->
+                    Surface(
+                        onClick = { onPickOffsetMinutes(mins) },
+                        shape = CircleShape,
+                        color = if (mins == 0) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(
+                            text,
+                            style = MonoTimeStyle,
+                            color = if (mins == 0) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -578,7 +579,7 @@ private fun TagPicker(
                     Surface(
                         onClick = { adding = true },
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.minimumInteractiveComponentSize().testTag("add_tag_compact"),
                     ) {

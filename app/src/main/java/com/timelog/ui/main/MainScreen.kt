@@ -1,13 +1,21 @@
 package com.timelog.ui.main
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +34,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
@@ -38,15 +50,12 @@ import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,12 +63,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,17 +77,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.timelog.R
 import com.timelog.data.db.LogType
@@ -98,10 +111,13 @@ import com.timelog.ui.onboarding.OnboardingSheet
 import com.timelog.ui.settings.SettingsDialog
 import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
@@ -150,8 +166,13 @@ fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
+    val defaultLogType = remember(state.allLogs) {
+        state.allLogs.firstOrNull()?.type ?: LogType.MOMENT
+    }
+
     MainContent(
         state = state,
+        defaultLogType = defaultLogType,
         snackbar = snackbar,
         onQueryChange = viewModel::setQuery,
         onFilterClick = viewModel::openFilter,
@@ -218,8 +239,8 @@ fun MainScreen(viewModel: MainViewModel) {
             tags = state.tags,
             places = state.places,
             logCount = state.totalCount,
-            hasLocationPermission = viewModel.hasLocationPermission(),
-            hasBackgroundLocation = viewModel.hasBackgroundLocationPermission(),
+            checkLocationPermission = viewModel::hasLocationPermission,
+            checkBackgroundLocation = viewModel::hasBackgroundLocationPermission,
             onCurrentLocation = viewModel::currentLocation,
             onSavePlace = viewModel::savePlace,
             onTogglePlace = viewModel::togglePlace,
@@ -240,10 +261,10 @@ fun MainScreen(viewModel: MainViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainContent(
     state: MainUiState,
+    defaultLogType: LogType,
     snackbar: SnackbarHostState,
     onQueryChange: (String) -> Unit,
     onFilterClick: () -> Unit,
@@ -256,7 +277,11 @@ fun MainContent(
     onRepeat: (LogItem) -> Unit,
     onDelete: (LogItem) -> Unit,
 ) {
-    var fabExpanded by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) focusManager.clearFocus()
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -264,6 +289,7 @@ fun MainContent(
                 TopBar(
                     query = state.filter.query,
                     onQueryChange = onQueryChange,
+                    onSearchSubmit = { focusManager.clearFocus() },
                     hasFilters = state.filter.hasFilters,
                     onInsightsClick = onInsightsClick,
                     onFilterClick = onFilterClick,
@@ -272,13 +298,7 @@ fun MainContent(
             },
             snackbarHost = {
                 SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 96.dp)) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = RoundedCornerShape(20.dp),
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        actionColor = MaterialTheme.colorScheme.primaryContainer,
-                    )
+                    SwipeableSnackbar(data)
                 }
             },
         ) { padding ->
@@ -291,7 +311,7 @@ fun MainContent(
                     state.totalCount == 0 -> EmptyState(
                         illustration = R.drawable.ill_empty_history,
                         title = "No logs yet",
-                        body = "Tap + to start a Session or log a Moment,\nlike \"Reached home\".",
+                        body = "Tap + to log right away, or slide + left for a Session and right for a Moment.",
                     )
                     state.runningLogs.isEmpty() && state.sections.isEmpty() -> EmptyState(
                         illustration = R.drawable.ill_empty_search,
@@ -299,62 +319,282 @@ fun MainContent(
                         body = "Try a different search or filter.",
                         action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
                     )
-                    else -> LogList(state, onOpen, onStop, onRepeat, onDelete)
+                    else -> LogList(state, listState, onOpen, onStop, onRepeat, onDelete)
                 }
             }
         }
 
-        // Scrim when expressive FAB menu is open
-        if (fabExpanded) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
-                    .clickable { fabExpanded = false },
-            )
-        }
-
-        // Material 3 Expressive FloatingActionButtonMenu centered at bottom (matches Draft 3 + pops Moment/Thing choices!)
-        FloatingActionButtonMenu(
-            expanded = fabExpanded,
+        ExpressiveSlideFab(
+            defaultType = defaultLogType,
+            onPickType = onAddType,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            button = {
-                ToggleFloatingActionButton(
-                    checked = fabExpanded,
-                    onCheckedChange = { fabExpanded = it },
-                    contentAlignment = Alignment.BottomCenter,
-                    containerSize = ToggleFloatingActionButtonDefaults.containerSizeMedium(),
-                    modifier = Modifier.testTag("add_log"),
-                ) {
-                    val isExpanded by remember { derivedStateOf { checkedProgress > 0.5f } }
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Outlined.Close else Icons.Filled.Add,
-                        contentDescription = if (isExpanded) "Close menu" else "New log",
-                        modifier = Modifier.animateIcon({ checkedProgress }),
-                    )
-                }
-            },
+                .padding(bottom = 14.dp),
+        )
+    }
+}
+
+/**
+ * Swipe-to-dismiss Snackbar using Material 3 inverse surface tokens for reliable high contrast across all accents.
+ */
+@Composable
+private fun SwipeableSnackbar(data: SnackbarData) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val dismissThresholdPx = with(density) { 76.dp.toPx() }
+    val fadeRangePx = with(density) { 200.dp.toPx() }
+    val offsetX = remember(data) { Animatable(0f) }
+    var dragPos by remember(data) { mutableFloatStateOf(0f) }
+    var widthPx by remember { mutableFloatStateOf(0f) }
+
+    val dragState = rememberDraggableState { delta ->
+        dragPos += delta
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { offsetX.snapTo(dragPos) }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { widthPx = it.width.toFloat() }
+            .draggable(
+                state = dragState,
+                orientation = Orientation.Horizontal,
+                onDragStarted = { dragPos = offsetX.value },
+                onDragStopped = { velocity ->
+                    val shouldDismiss = abs(dragPos) >= dismissThresholdPx ||
+                        (abs(velocity) > 650f && abs(dragPos) > dismissThresholdPx * 0.35f)
+                    if (shouldDismiss) {
+                        val dir = if (dragPos >= 0f) 1f else -1f
+                        val target = dir * maxOf(widthPx, dismissThresholdPx * 3f)
+                        scope.launch {
+                            offsetX.animateTo(target, tween(130))
+                            data.dismiss()
+                        }
+                    } else {
+                        dragPos = 0f
+                        scope.launch {
+                            offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                        }
+                    }
+                },
+            ),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .graphicsLayer {
+                    alpha = (1f - abs(offsetX.value) / fadeRangePx).coerceIn(0.25f, 1f)
+                },
         ) {
-            FloatingActionButtonMenuItem(
-                onClick = {
-                    fabExpanded = false
-                    onAddType(LogType.MOMENT)
-                },
-                icon = { Icon(painterResource(R.drawable.ic_moment_span), contentDescription = null) },
-                text = { Text("Log Session") },
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                actionColor = MaterialTheme.colorScheme.inversePrimary,
             )
-            FloatingActionButtonMenuItem(
-                onClick = {
-                    fabExpanded = false
-                    onAddType(LogType.THING)
-                },
-                icon = { Icon(painterResource(R.drawable.ic_thing_point), contentDescription = null) },
-                text = { Text("Log Moment") },
-            )
+        }
+    }
+}
+
+/**
+ * Single primary '+' CTA:
+ *  - Tap: opens New log directly (last-used type) with zero extra menu step.
+ *  - Press & slide left/right (or hold briefly to peek): blooms Session (left) / Moment (right) pills
+ *    and opens that exact type on release. Slide back to center to cancel.
+ */
+@Composable
+private fun ExpressiveSlideFab(
+    defaultType: LogType,
+    onPickType: (LogType) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val latestDefault by rememberUpdatedState(defaultType)
+    val latestOnPick by rememberUpdatedState(onPickType)
+
+    val revealThresholdPx = with(density) { 12.dp.toPx() }
+    val armThresholdPx = with(density) { 40.dp.toPx() }
+    val maxShiftPx = with(density) { 24.dp.toPx() }
+
+    var showOptions by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf<LogType?>(null) }
+    val thumbShift = remember { Animatable(0f) }
+
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AnimatedVisibility(
+                visible = showOptions,
+                enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
+                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.85f, animationSpec = tween(110)),
+            ) {
+                SlideChoicePill(
+                    label = "Session",
+                    iconRes = R.drawable.ic_moment_span,
+                    armed = armed == LogType.MOMENT,
+                )
+            }
+
+            // Stationary hit target handles gestures so sliding the visual FAB never shifts pointer coordinates.
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "New log"
+                        onClick {
+                            latestOnPick(latestDefault)
+                            true
+                        }
+                    }
+                    .testTag("add_log")
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            var heldReveal = false
+                            var dragged = false
+                            var currentArmed: LogType? = null
+                            var cancelled = false
+
+                            val holdJob = scope.launch {
+                                delay(170)
+                                heldReveal = true
+                                showOptions = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                    if (change == null || !change.pressed) break
+                                    if (change.isConsumed) {
+                                        cancelled = true
+                                        break
+                                    }
+                                    val dx = change.position.x - down.position.x
+                                    if (!dragged && abs(dx) >= revealThresholdPx) {
+                                        dragged = true
+                                        showOptions = true
+                                    }
+                                    if (dragged || heldReveal) {
+                                        change.consume()
+                                        val shift = (dx * 0.30f).coerceIn(-maxShiftPx, maxShiftPx)
+                                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            thumbShift.snapTo(shift)
+                                        }
+                                        val nextArmed = when {
+                                            dx <= -armThresholdPx -> LogType.MOMENT
+                                            dx >= armThresholdPx -> LogType.THING
+                                            else -> null
+                                        }
+                                        if (nextArmed != currentArmed) {
+                                            currentArmed = nextArmed
+                                            armed = nextArmed
+                                            if (nextArmed != null) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    }
+                                }
+                            } finally {
+                                holdJob.cancel()
+                                val finalArmed = currentArmed
+                                showOptions = false
+                                armed = null
+                                scope.launch {
+                                    thumbShift.animateTo(
+                                        0f,
+                                        spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                    )
+                                }
+                                if (!cancelled) {
+                                    when {
+                                        finalArmed != null -> latestOnPick(finalArmed)
+                                        !heldReveal && !dragged -> latestOnPick(latestDefault)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .offset { IntOffset(thumbShift.value.roundToInt(), 0) },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showOptions,
+                enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
+                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.85f, animationSpec = tween(110)),
+            ) {
+                SlideChoicePill(
+                    label = "Moment",
+                    iconRes = R.drawable.ic_thing_point,
+                    armed = armed == LogType.THING,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlideChoicePill(
+    label: String,
+    iconRes: Int,
+    armed: Boolean,
+) {
+    val bg by animateColorAsState(
+        if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        label = "pill_bg",
+    )
+    val fg by animateColorAsState(
+        if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        label = "pill_fg",
+    )
+    val scale by animateFloatAsState(if (armed) 1.08f else 1f, label = "pill_scale")
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        shadowElevation = if (armed) 6.dp else 2.dp,
+        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(painterResource(iconRes), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
         }
     }
 }
@@ -363,6 +603,7 @@ fun MainContent(
 private fun TopBar(
     query: String,
     onQueryChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit,
     hasFilters: Boolean,
     onInsightsClick: () -> Unit,
     onFilterClick: () -> Unit,
@@ -406,6 +647,8 @@ private fun TopBar(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth().testTag("search"),
@@ -498,24 +741,67 @@ private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TextButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
-            Text(
-                "Filtered: " + parts.joinToString(" · "),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        Surface(
+            onClick = onEdit,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.FilterList,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    parts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        TextButton(onClick = onClear) { Text("Clear") }
+        Spacer(Modifier.weight(1f))
+        Surface(
+            onClick = onClear,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    "Clear",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LogList(
     state: MainUiState,
+    listState: LazyListState,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
     onRepeat: (LogItem) -> Unit,
@@ -524,6 +810,7 @@ private fun LogList(
     val today = LocalDate.now()
     val now = Instant.now()
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().testTag("log_list"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -643,7 +930,6 @@ private fun SwipeableLogRow(
     var dragPos by remember(item.id) { mutableFloatStateOf(0f) }
     var crossedThreshold by remember(item.id) { mutableStateOf(false) }
 
-    // Always ensure a newly mounted or Undo-restored row starts cleanly at 0 offset.
     LaunchedEffect(item.id) {
         dragPos = 0f
         if (offsetX.value != 0f) offsetX.snapTo(0f)
@@ -653,10 +939,7 @@ private fun SwipeableLogRow(
     val dragState = rememberDraggableState { delta ->
         val next = when {
             !latestAllowRepeat && dragPos + delta > 0f -> 0f
-            dragPos + delta > repeatThresholdPx -> {
-                // Gentle rubber-band resistance past the Repeat trigger threshold
-                (dragPos + delta * 0.35f).coerceAtMost(maxRightPullPx)
-            }
+            dragPos + delta > repeatThresholdPx -> (dragPos + delta * 0.35f).coerceAtMost(maxRightPullPx)
             else -> (dragPos + delta).coerceIn(-maxOf(cardWidthPx, deleteThresholdPx * 2f), maxRightPullPx)
         }
         dragPos = next
@@ -668,7 +951,6 @@ private fun SwipeableLogRow(
         crossedThreshold = nowCrossed
     }
 
-    // Keep draggable on the stationary outer Box; only the inner card shifts via offset.
     Box(
         modifier = modifier
             .fillMaxWidth()

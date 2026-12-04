@@ -85,7 +85,7 @@
             android:paddingHorizontal="6dp"
             android:text="+ Session"
             android:textColor="@color/widget_on_primary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -103,7 +103,7 @@
             android:paddingHorizontal="6dp"
             android:text="+ Moment"
             android:textColor="@color/widget_on_tonal"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>

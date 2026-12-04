@@ -51,13 +51,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import com.timelog.R
 import com.timelog.domain.DayBar
@@ -71,7 +70,7 @@ import com.timelog.domain.LogItem
 import com.timelog.domain.TagStat
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.ExpressiveChoiceRow
-import com.timelog.ui.theme.MonoMetricStyle
+import com.timelog.ui.theme.HeroMetricStyle
 import com.timelog.ui.theme.MonoTimeStyle
 import java.time.Duration
 import java.time.Instant
@@ -83,9 +82,9 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * "My Day" ModalBottomSheet replacing the old Summary dialog:
- *  - Day: date stepper + 24-hour visual day ribbon (Sessions & Moments + live now line) + chronological day flow with unlogged gaps
- *  - Week: 7-day bar chart (tap any bar to jump into that day's 24h view) + tag split + session averages
+ * "My Day" ModalBottomSheet:
+ *  - Day: date stepper + 24-hour visual day ribbon (future-hours shading + top 'now' notch + 12h/24h ruler) + timeline rail flow
+ *  - Week: 7-day pace bars (tap any bar to jump into that day's 24h view) + tag split + session averages
  *  - Month: 30-day totals + 4-week consistency calendar + recurring moment check-ins
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,17 +117,10 @@ fun InsightsDialog(
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 6.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("My Day", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        "24-hour timeline, weekly pace & monthly habits",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text("My Day", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
             }
 
@@ -148,7 +140,7 @@ fun InsightsDialog(
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (range) {
@@ -163,12 +155,9 @@ fun InsightsDialog(
                         DayTimelineCard(
                             daySnap = daySnap,
                             isToday = selectedDate == today,
+                            use24h = use24h,
                             now = now,
                             zone = zone,
-                            onFilterDay = {
-                                onFilterDay(selectedDate)
-                                onDismiss()
-                            },
                         )
                         DayFlowCard(
                             daySnap = daySnap,
@@ -176,6 +165,10 @@ fun InsightsDialog(
                             today = today,
                             use24h = use24h,
                             zone = zone,
+                            onFilterDay = {
+                                onFilterDay(selectedDate)
+                                onDismiss()
+                            },
                         )
                     }
 
@@ -286,16 +279,17 @@ private fun DateStepperCard(
 private fun DayTimelineCard(
     daySnap: DaySnapshot,
     isToday: Boolean,
+    use24h: Boolean,
     now: Instant,
     zone: ZoneId,
-    onFilterDay: () -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val trackBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val futureShade = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     val tickColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val ringColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val nowMarkerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    val nowMarkerColor = MaterialTheme.colorScheme.primary
     val nowMin = remember(now, zone) {
         val lt = now.atZone(zone).toLocalTime()
         (lt.hour * 60 + lt.minute).coerceIn(0, 1440)
@@ -314,33 +308,38 @@ private fun DayTimelineCard(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         if (daySnap.totalMomentMinutes == 0L) "0m"
                         else Formatters.duration(Duration.ofMinutes(daySnap.totalMomentMinutes)),
-                        style = MonoMetricStyle.copy(fontSize = TextUnit(26f, TextUnitType.Sp)),
+                        style = HeroMetricStyle,
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    val sText = if (daySnap.sessionCount == 1) "1 session" else "${daySnap.sessionCount} sessions"
-                    val mText = if (daySnap.momentCount == 1) "1 moment" else "${daySnap.momentCount} moments"
-                    Text("$sText · $mText", style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (daySnap.flow.isNotEmpty()) {
-                        TextButton(
-                            onClick = onFilterDay,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp),
-                        ) {
-                            Icon(Icons.Outlined.FilterAlt, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Filter list", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
+                val sText = if (daySnap.sessionCount == 1) "1 session" else "${daySnap.sessionCount} sessions"
+                val mText = if (daySnap.momentCount == 1) "1 moment" else "${daySnap.momentCount} moments"
+                Text(
+                    "$sText · $mText",
+                    style = MonoTimeStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
 
-            // 24h visual strip: [00:00 .. 24:00]
+            // 24h visual strip with top 'now' pointer notch and muted future-hour shading
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (isToday) {
+                    Canvas(Modifier.fillMaxWidth().height(7.dp)) {
+                        val nx = ((nowMin / 1440f) * size.width).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+                        val half = 3.5.dp.toPx()
+                        val tri = Path().apply {
+                            moveTo(nx, size.height)
+                            lineTo(nx - half, 0f)
+                            lineTo(nx + half, 0f)
+                            close()
+                        }
+                        drawPath(tri, color = nowMarkerColor)
+                    }
+                }
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -351,7 +350,17 @@ private fun DayTimelineCard(
                     val w = size.width
                     val h = size.height
 
-                    // Subtle quarter-day guide lines (06:00, 12:00, 18:00)
+                    // Subtle shading on hours not yet reached today (keeps active blocks completely clear)
+                    if (isToday && nowMin < 1440) {
+                        val nx = (nowMin / 1440f) * w
+                        drawRect(
+                            color = futureShade,
+                            topLeft = Offset(nx, 0f),
+                            size = Size(w - nx, h),
+                        )
+                    }
+
+                    // Quarter-day guide lines (06:00, 12:00, 18:00)
                     listOf(0.25f, 0.50f, 0.75f).forEach { frac ->
                         val x = w * frac
                         drawLine(
@@ -390,33 +399,22 @@ private fun DayTimelineCard(
                         drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy))
                         drawCircle(color = dotColor, radius = innerR, center = Offset(cx, cy))
                     }
-
-                    // Live "now" needle on Today
-                    if (isToday) {
-                        val nx = ((nowMin / 1440f) * w).coerceIn(1f, w - 1f)
-                        drawLine(
-                            color = nowMarkerColor,
-                            start = Offset(nx, 0f),
-                            end = Offset(nx, h),
-                            strokeWidth = 1.6.dp.toPx(),
-                        )
-                        drawCircle(
-                            color = nowMarkerColor,
-                            radius = 2.6.dp.toPx(),
-                            center = Offset(nx, 3.dp.toPx()),
-                        )
-                    }
                 }
 
+                val rulerLabels = if (use24h) {
+                    listOf("00", "06", "12", "18", "24")
+                } else {
+                    listOf("12a", "6a", "12p", "6p", "12a")
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    listOf("00", "06", "12", "18", "24").forEach { hr ->
+                    rulerLabels.forEach { hr ->
                         Text(hr, style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
 
             if (daySnap.tagStats.isNotEmpty()) {
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 TagBreakdownRows(daySnap.tagStats.take(4))
             }
         }
@@ -430,13 +428,17 @@ private fun DayFlowCard(
     today: LocalDate,
     use24h: Boolean,
     zone: ZoneId,
+    onFilterDay: () -> Unit,
 ) {
+    val timeColWidth = if (use24h) 52.dp else 74.dp
+    val spineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Day flow",
@@ -445,15 +447,24 @@ private fun DayFlowCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (daySnap.flow.isNotEmpty()) {
-                    Text(
-                        "Earliest → latest",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    TextButton(
+                        onClick = onFilterDay,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Icon(Icons.Outlined.FilterAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Filter list", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
 
             if (daySnap.flow.isEmpty()) {
+                val emptyMessage = when (selectedDate) {
+                    today -> "Nothing logged today yet."
+                    today.minusDays(1) -> "Nothing logged yesterday."
+                    else -> "Nothing logged on ${Formatters.date(selectedDate)}."
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -466,21 +477,41 @@ private fun DayFlowCard(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        "Nothing logged on ${Formatters.dayLabel(selectedDate, today).lowercase()} yet.",
+                        emptyMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
-                daySnap.flow.forEach { row ->
-                    row.gapBeforeMinutes?.let { gap ->
-                        Text(
-                            "↕ ${Formatters.duration(Duration.ofMinutes(gap))} unlogged",
-                            style = MonoTimeStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            modifier = Modifier.padding(start = 54.dp, top = 2.dp, bottom = 2.dp),
-                        )
+                Spacer(Modifier.height(2.dp))
+                daySnap.flow.forEachIndexed { idx, row ->
+                    if (idx > 0) {
+                        // Continuous vertical spine segment between chronological entries (with optional unlogged gap pill)
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Spacer(Modifier.width(timeColWidth))
+                            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier
+                                        .width(2.dp)
+                                        .height(if (row.gapBeforeMinutes != null) 22.dp else 10.dp)
+                                        .clip(CircleShape)
+                                        .background(spineColor),
+                                )
+                            }
+                            row.gapBeforeMinutes?.let { gap ->
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "${Formatters.duration(Duration.ofMinutes(gap))} unlogged",
+                                    style = MonoTimeStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                )
+                            }
+                        }
                     }
+
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -489,19 +520,23 @@ private fun DayFlowCard(
                             Formatters.time(row.clippedStart, use24h, zone),
                             style = MonoTimeStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(50.dp),
+                            maxLines = 1,
+                            modifier = Modifier.width(timeColWidth),
                         )
                         val firstTag = row.item.tags.firstOrNull()
-                        Icon(
-                            painter = painterResource(
-                                if (row.item.isMoment) R.drawable.ic_moment_span else R.drawable.ic_thing_point,
-                            ),
-                            contentDescription = null,
-                            tint = firstTag?.let { Color(it.color) }
-                                ?: if (row.item.isMoment) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        val nodeColor = firstTag?.let { Color(it.color) }
+                            ?: if (row.item.isMoment) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.secondary
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(
+                                    if (row.item.isMoment) R.drawable.ic_moment_span else R.drawable.ic_thing_point,
+                                ),
+                                contentDescription = null,
+                                tint = nodeColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             row.item.title,
@@ -634,10 +669,10 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot, heading: String) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Text(heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         if (snapshot.totalMomentMinutes == 0L) "0m" else Formatters.duration(Duration.ofMinutes(snapshot.totalMomentMinutes)),
-                        style = MonoMetricStyle.copy(fontSize = TextUnit(28f, TextUnitType.Sp)),
+                        style = HeroMetricStyle,
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -657,7 +692,7 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot, heading: String) {
             }
 
             if (snapshot.tagStats.isNotEmpty()) {
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 TagBreakdownRows(snapshot.tagStats.take(5))
             }
         }
@@ -862,7 +897,7 @@ private fun ConsistencyCard(
             }
 
             selected?.let { cell ->
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Formatters.date(cell.date), style = MaterialTheme.typography.labelLarge)

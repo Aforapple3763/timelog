@@ -19,7 +19,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,12 +50,17 @@ import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.launch
 
 /**
- * Skippable 3-step first-launch tutorial (also replayable from Settings -> Quick guide).
+ * Skippable 4-step first-launch tutorial (also replayable from Settings -> Quick guide):
+ *  1. Sessions & Moments (+ tap or press-slide left/right)
+ *  2. Swipe gestures & time-of-day Fill
+ *  3. Places & Geofences (on-device arrival/departure reminders)
+ *  4. My Day (24h timeline, week, month), widgets & offline CSV
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingSheet(onDismiss: () -> Unit) {
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pageCount = 4
+    val pagerState = rememberPagerState(pageCount = { pageCount })
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -66,7 +73,7 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -94,18 +101,23 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
             ) { page ->
                 when (page) {
                     0 -> TutorialSlide(
-                        title = "Sessions & single Moments",
-                        body = "Tap + to start a live Session with a stopwatch (like Study or Commute), or log a single Moment in time (like Reached home or Coffee).",
+                        title = "Tap + or slide to pick",
+                        body = "Tap + to open the log sheet right away. Press and slide + left to start a live Session, or slide right to log a single Moment like \"Reached home\".",
                         visual = { SessionsMomentsVisual() },
                     )
                     1 -> TutorialSlide(
                         title = "Swipe to repeat, tap to Fill",
-                        body = "Swipe right on any finished log to run it again. Swipe left to delete (Undo restores it). When adding a new log, tap Fill for your usual activity at this hour.",
+                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). Tap Fill inside Title for your usual activity at this hour.",
                         visual = { GesturesAndFillVisual() },
+                    )
+                    2 -> TutorialSlide(
+                        title = "Automatic Place reminders",
+                        body = "Save places like Home, Office, or Gym (50m–500m) in Settings to get a quiet 1-tap prompt when you arrive or leave. Coordinates stay 100% on your phone.",
+                        visual = { PlacesGeofenceVisual() },
                     )
                     else -> TutorialSlide(
                         title = "My Day, widgets & private CSV",
-                        body = "Open My Day in the top bar for a 24-hour visual timeline, 7-day pace, and monthly streak. Everything stays 100% offline on your phone.",
+                        body = "Open My Day in the top bar for a 24-hour timeline, 7-day pace, and monthly streak. Add home-screen widgets or import/export CSV anytime—fully offline.",
                         visual = { MyDayAndPrivacyVisual() },
                     )
                 }
@@ -116,7 +128,7 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(3) { idx ->
+                    repeat(pageCount) { idx ->
                         val active = pagerState.currentPage == idx
                         val w by animateDpAsState(if (active) 22.dp else 8.dp, label = "dot_w")
                         val c by animateColorAsState(
@@ -128,7 +140,7 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                val isLast = pagerState.currentPage == 2
+                val isLast = pagerState.currentPage == pageCount - 1
                 Button(
                     onClick = {
                         if (isLast) onDismiss()
@@ -177,6 +189,42 @@ private fun TutorialSlide(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SessionsMomentsVisual() {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_moment_span), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                Text("← Session", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+            }
+        }
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Moment →", style = MaterialTheme.typography.labelMedium)
+                Icon(painterResource(R.drawable.ic_thing_point), null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -188,65 +236,20 @@ private fun SessionsMomentsVisual() {
         ) {
             Surface(
                 shape = MaterialShapes.Cookie9Sided.toShape(),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                modifier = Modifier.size(36.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.48f),
+                modifier = Modifier.size(34.dp),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_moment_span),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(8.dp),
                 )
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("Deep work", style = MaterialTheme.typography.titleSmall)
-                Text("09:00 → now · 0:42:18", style = MonoTimeStyle, color = MaterialTheme.colorScheme.primary)
-            }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                Text(
-                    "Session",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = MaterialShapes.Clover4Leaf.toShape(),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_thing_point),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(8.dp),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Reached home", style = MaterialTheme.typography.titleSmall)
-                Text("18:35", style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    "Moment",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+                Text("0:42:18  ·  since 09:00", style = MonoTimeStyle, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -307,6 +310,64 @@ private fun GesturesAndFillVisual() {
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlacesGeofenceVisual() {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_place_pin),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Home · 50m", style = MaterialTheme.typography.titleSmall)
+                Text("Reached home / Left home", style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(
+                    "On-device",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Outlined.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Arrived at Home — Log \"Reached home\"",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

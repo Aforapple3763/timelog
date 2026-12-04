@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,20 +33,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +61,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,14 +74,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.timelog.R
 import com.timelog.data.AppAccent
 import com.timelog.data.AppSettings
@@ -90,6 +107,10 @@ import java.util.Locale
 
 private const val PRIVACY_POLICY_URL = "https://aforapple3763.github.io/timelog/privacy.html"
 
+private val TagColorNames = listOf(
+    "Red", "Orange", "Amber", "Green", "Teal", "Blue", "Purple", "Pink", "Slate",
+)
+
 /** Material 3 Expressive ModalBottomSheet for Settings: tags, places, theme, CSV export & privacy. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,8 +119,8 @@ fun SettingsDialog(
     tags: List<Tag>,
     places: List<SavedPlace>,
     logCount: Int,
-    hasLocationPermission: Boolean,
-    hasBackgroundLocation: Boolean,
+    checkLocationPermission: () -> Boolean,
+    checkBackgroundLocation: () -> Boolean,
     onCurrentLocation: suspend () -> Pair<Double, Double>?,
     onSavePlace: (SavedPlace) -> Unit,
     onTogglePlace: (SavedPlace, Boolean) -> Unit,
@@ -120,10 +141,28 @@ fun SettingsDialog(
     var editingTag by remember { mutableStateOf<Tag?>(null) }
     var editingPlace by remember { mutableStateOf<SavedPlace?>(null) }
     var showBgDisclosure by remember { mutableStateOf(false) }
-    var locGranted by remember(hasLocationPermission) { mutableStateOf(hasLocationPermission) }
-    var bgGranted by remember(hasBackgroundLocation) { mutableStateOf(hasBackgroundLocation) }
+    var locGranted by remember { mutableStateOf(checkLocationPermission()) }
+    var bgGranted by remember { mutableStateOf(checkBackgroundLocation()) }
     val uriHandler = LocalUriHandler.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Refresh GPS / Background location state if user returns after granting permissions in System Settings.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowLoc = checkLocationPermission()
+                val nowBg = checkBackgroundLocation()
+                if (nowLoc != locGranted || nowBg != bgGranted) {
+                    locGranted = nowLoc
+                    bgGranted = nowBg
+                    onPermissionsUpdated()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let(onExport)
@@ -147,7 +186,7 @@ fun SettingsDialog(
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -300,7 +339,6 @@ fun SettingsDialog(
                     ) {
                         AppAccent.entries.forEach { accent ->
                             val selected = settings.accent == accent
-                            val swatch = accent.swatchColor()
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
@@ -310,27 +348,7 @@ fun SettingsDialog(
                                     .padding(vertical = 6.dp)
                                     .testTag("accent_${accent.name.lowercase()}"),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .then(
-                                            if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                            else Modifier,
-                                        )
-                                        .padding(if (selected) 3.dp else 0.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Icon(
-                                            Icons.Outlined.Check,
-                                            contentDescription = "${accent.label} selected",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
+                                AccentSwatchDot(accent = accent, selected = selected)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     accent.label,
@@ -392,7 +410,12 @@ fun SettingsDialog(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.HelpOutline, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.AutoMirrored.Outlined.HelpOutline,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                         Spacer(Modifier.width(12.dp))
                         Text("Quick guide", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -460,13 +483,75 @@ fun SettingsDialog(
     }
 
     editingPlace?.let { place ->
-        PlaceEditDialog(
+        PlaceEditSheet(
             place = place,
             onCurrentLocation = onCurrentLocation,
             onSave = { updated -> onSavePlace(updated); editingPlace = null },
             onDelete = if (place.id == 0L) null else ({ onDeletePlace(place); editingPlace = null }),
             onDismiss = { editingPlace = null },
         )
+    }
+}
+
+/** Accent swatch circle; renders Mono as a split charcoal/off-white circle so it stays legible in dark and light modes. */
+@Composable
+private fun AccentSwatchDot(accent: AppAccent, selected: Boolean) {
+    val ringColor = MaterialTheme.colorScheme.onSurface
+    val subtleRing = MaterialTheme.colorScheme.outlineVariant
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .then(
+                if (selected) Modifier.border(2.dp, ringColor, CircleShape)
+                else if (accent == AppAccent.MONO) Modifier.border(1.dp, subtleRing, CircleShape)
+                else Modifier,
+            )
+            .padding(if (selected) 3.dp else 0.dp)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (accent == AppAccent.MONO) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Color(0xFF1C1C1E))
+                val rightHalf = Path().apply {
+                    moveTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(rightHalf, color = Color(0xFFEAEAEF))
+            }
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1C1C1E)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = "Mono selected",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(accent.swatchColor()),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = "${accent.label} selected",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -510,26 +595,51 @@ private fun TagEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (tag.id == 0L) "New tag" else "Edit tag") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Name") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     isError = duplicate,
                     supportingText = if (duplicate) ({ Text("Tag already exists") }) else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TagPalette.forEach { c ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TagPalette.forEachIndexed { idx, c ->
                         val argb = c.toArgb()
-                        Surface(
-                            onClick = { color = argb },
-                            shape = CircleShape,
-                            color = c,
-                            border = if (argb == color) BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null,
-                            modifier = Modifier.size(34.dp),
-                        ) {}
+                        val isSelected = argb == color
+                        val colorLabel = TagColorNames.getOrElse(idx) { "Color ${idx + 1}" }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable(role = Role.RadioButton) { color = argb }
+                                .semantics {
+                                    contentDescription = colorLabel
+                                    this.selected = isSelected
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = c,
+                                border = if (isSelected) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface) else null,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                if (isSelected) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Outlined.Check,
+                                            contentDescription = null,
+                                            tint = Color(0xFF141416),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (confirmDelete) {
@@ -559,9 +669,14 @@ private fun TagEditDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Full-width Material 3 Expressive bottom sheet for creating & editing geofence Places.
+ * Preserves user-edited arrival/departure titles, uses high-contrast selected radius chips,
+ * and requires confirmation before deleting a saved place.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaceEditDialog(
+private fun PlaceEditSheet(
     place: SavedPlace,
     onCurrentLocation: suspend () -> Pair<Double, Double>?,
     onSave: (SavedPlace) -> Unit,
@@ -569,60 +684,103 @@ private fun PlaceEditDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(place.name) }
     var enterTitle by remember { mutableStateOf(place.enterTitle) }
     var exitTitle by remember { mutableStateOf(place.exitTitle.orEmpty()) }
+    var enterCustomized by remember { mutableStateOf(place.id != 0L) }
+    var exitCustomized by remember { mutableStateOf(place.id != 0L) }
     var latText by remember { mutableStateOf(if (place.id == 0L && place.latitude == 0.0) "" else String.format(Locale.US, "%.5f", place.latitude)) }
     var lngText by remember { mutableStateOf(if (place.id == 0L && place.longitude == 0.0) "" else String.format(Locale.US, "%.5f", place.longitude)) }
     var radius by remember { mutableStateOf(place.radiusMeters) }
     var locStatus by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     val lat = latText.toDoubleOrNull()
     val lng = lngText.toDoubleOrNull()
     val valid = name.isNotBlank() && enterTitle.isNotBlank() && lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (place.id == 0L) "New place" else "Edit place") },
-        text = {
+        sheetState = sheetState,
+        modifier = Modifier.testTag("place_edit_sheet"),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (place.id == 0L) "New place" else "Edit place",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
+            }
+
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
                         name = it
                         if (place.id == 0L && it.isNotBlank()) {
-                            enterTitle = "Reached ${it.trim().lowercase()}"
-                            exitTitle = "Left ${it.trim().lowercase()}"
+                            val clean = it.trim().lowercase()
+                            if (!enterCustomized) enterTitle = "Reached $clean"
+                            if (!exitCustomized) exitTitle = "Left $clean"
                         }
                     },
                     label = { Text("Place name") },
                     placeholder = { Text("e.g. Home, Office, Gym") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = enterTitle,
-                    onValueChange = { enterTitle = it },
+                    onValueChange = {
+                        enterTitle = it
+                        enterCustomized = true
+                    },
                     label = { Text("On arrival (Moment title)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = exitTitle,
-                    onValueChange = { exitTitle = it },
+                    onValueChange = {
+                        exitTitle = it
+                        exitCustomized = true
+                    },
                     label = { Text("On departure (optional)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = latText,
                         onValueChange = { latText = it },
                         label = { Text("Latitude") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         textStyle = MonoTimeStyle,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
@@ -632,6 +790,7 @@ private fun PlaceEditDialog(
                         onValueChange = { lngText = it },
                         label = { Text("Longitude") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         textStyle = MonoTimeStyle,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
@@ -640,7 +799,7 @@ private fun PlaceEditDialog(
                 OutlinedButton(
                     onClick = {
                         scope.launch {
-                            locStatus = "Fetching GPS…"
+                            locStatus = "Fetching high-accuracy GPS…"
                             val coords = onCurrentLocation()
                             if (coords != null) {
                                 latText = String.format(Locale.US, "%.5f", coords.first)
@@ -658,40 +817,80 @@ private fun PlaceEditDialog(
                     Text("Use current location")
                 }
                 locStatus?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
-                Text("Radius", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(50f, 100f, 150f, 300f, 500f).forEach { r ->
-                        FilterChip(selected = radius == r, onClick = { radius = r }, label = { Text("${r.toInt()}m") })
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Radius", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(50f, 100f, 150f, 300f, 500f).forEach { r ->
+                            FilterChip(
+                                selected = radius == r,
+                                onClick = { radius = r },
+                                label = { Text("${r.toInt()}m", style = MonoTimeStyle) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            )
+                        }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = valid,
-                onClick = {
-                    onSave(
-                        place.copy(
-                            name = name.trim(),
-                            enterTitle = enterTitle.trim(),
-                            exitTitle = exitTitle.trim().ifEmpty { null },
-                            latitude = lat!!,
-                            longitude = lng!!,
-                            radiusMeters = radius,
-                        ),
+
+                if (!valid && locStatus == null) {
+                    Text(
+                        "Enter a place name and tap \"Use current location\" (or enter coordinates) to save.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                },
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+
+                if (confirmDelete) {
+                    Text(
+                        "Remove \"${place.name}\"? Arrival and departure reminders for this place will stop.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
-        },
-    )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onDelete != null) {
+                    if (confirmDelete) {
+                        TextButton(onClick = onDelete) {
+                            Text("Confirm delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Outlined.Delete, "Delete place", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { if (confirmDelete) confirmDelete = false else onDismiss() }) {
+                    Text("Cancel")
+                }
+                Spacer(Modifier.width(6.dp))
+                Button(
+                    enabled = valid && !confirmDelete,
+                    onClick = {
+                        onSave(
+                            place.copy(
+                                name = name.trim(),
+                                enterTitle = enterTitle.trim(),
+                                exitTitle = exitTitle.trim().ifEmpty { null },
+                                latitude = lat!!,
+                                longitude = lng!!,
+                                radiusMeters = radius,
+                            ),
+                        )
+                    },
+                ) { Text("Save") }
+            }
+        }
+    }
 }

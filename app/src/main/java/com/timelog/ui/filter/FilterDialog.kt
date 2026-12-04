@@ -2,7 +2,6 @@ package com.timelog.ui.filter
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -27,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -51,7 +48,7 @@ import com.timelog.ui.components.TagChip
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** Compact Material 3 Expressive ModalBottomSheet for filtering by type, tags, and date range. */
+/** Distilled Material 3 Expressive ModalBottomSheet for filtering by type, tags, and date range. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilterDialog(
@@ -64,6 +61,7 @@ fun FilterDialog(
     var tagIds by remember { mutableStateOf(filter.tagIds) }
     var range by remember { mutableStateOf(filter.range) }
     var pickCustom by remember { mutableStateOf(false) }
+    val hasSelection = type != TypeFilter.ALL || tagIds.isNotEmpty() || range != DateRangeFilter.AnyTime
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -73,7 +71,7 @@ fun FilterDialog(
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Filter logs", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -84,10 +82,11 @@ fun FilterDialog(
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                FilterCard("Type") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     ExpressiveChoiceRow(
                         options = listOf(TypeFilter.ALL to "All", TypeFilter.MOMENTS to "Sessions", TypeFilter.THINGS to "Moments"),
                         selected = type,
@@ -95,7 +94,10 @@ fun FilterDialog(
                     )
                 }
 
-                FilterCard("Tags") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tags", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     if (tags.isEmpty()) {
                         Text(
                             "No tags yet. Add them in Settings or while logging.",
@@ -113,7 +115,10 @@ fun FilterDialog(
                     }
                 }
 
-                FilterCard("Date range") {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Date range", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             DateRangeFilter.AnyTime to "Any time",
@@ -135,16 +140,18 @@ fun FilterDialog(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = {
-                    type = TypeFilter.ALL
-                    tagIds = emptySet()
-                    range = DateRangeFilter.AnyTime
-                }) { Text("Reset") }
+                if (hasSelection) {
+                    TextButton(onClick = {
+                        type = TypeFilter.ALL
+                        tagIds = emptySet()
+                        range = DateRangeFilter.AnyTime
+                    }) { Text("Reset") }
+                }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.width(6.dp))
@@ -180,20 +187,3 @@ fun FilterDialog(
 }
 
 private fun Long.toUtcDate() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-
-@Composable
-private fun FilterCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            content()
-        }
-    }
-}

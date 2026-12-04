@@ -1,11 +1,13 @@
 package com.timelog.ui.main
 
+import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,12 +51,17 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.timelog.R
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogItem
@@ -75,7 +82,7 @@ fun groupedCardShape(index: Int, count: Int): Shape = when {
     else -> RoundedCornerShape(6.dp)
 }
 
-/** One Material 3 Expressive card in a day's segmented list: Thing (milestone) or Moment (elapsed time). */
+/** One Material 3 Expressive card in a day's segmented list: Moment (milestone) or Session (elapsed time). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LogCard(
@@ -91,6 +98,7 @@ fun LogCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 76.dp),
         shape = shape,
+        border = if (running) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)) else null,
         colors = CardDefaults.cardColors(
             containerColor = if (running) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -146,31 +154,46 @@ fun LogCard(
     }
 }
 
-/** Smooth, lively continuous flowing wave for active running Sessions with a subtle forward-moving pulse. */
+/** Smooth, lively continuous flowing wave for active running Sessions; honors system reduced-motion setting. */
 @Composable
 private fun FlowingWaveBar(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "session_wave")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wave_phase",
-    )
-    val shimmer by transition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wave_shimmer",
-    )
+    val context = LocalContext.current
+    val animationsEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        }.getOrDefault(true)
+    }
+
+    val phase: Float
+    val shimmer: Float
+    if (animationsEnabled) {
+        val transition = rememberInfiniteTransition(label = "session_wave")
+        phase = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "wave_phase",
+        ).value
+        shimmer = transition.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "wave_shimmer",
+        ).value
+    } else {
+        phase = 0f
+        shimmer = 0.5f
+    }
+
     Canvas(modifier = modifier.height(12.dp)) {
         val w = size.width
         if (w <= 0f) return@Canvas
@@ -197,22 +220,30 @@ private fun FlowingWaveBar(
             x += step
         }
 
-        val cx = w * shimmer
-        val band = w * 0.28f
-        val waveBrush = Brush.linearGradient(
-            colors = listOf(
-                color.copy(alpha = 0.52f),
-                color,
-                color.copy(alpha = 0.52f),
-            ),
-            start = Offset(cx - band, 0f),
-            end = Offset(cx + band, 0f),
-        )
-        drawPath(
-            path = path,
-            brush = waveBrush,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
+        if (animationsEnabled) {
+            val cx = w * shimmer
+            val band = w * 0.28f
+            val waveBrush = Brush.linearGradient(
+                colors = listOf(
+                    color.copy(alpha = 0.52f),
+                    color,
+                    color.copy(alpha = 0.52f),
+                ),
+                start = Offset(cx - band, 0f),
+                end = Offset(cx + band, 0f),
+            )
+            drawPath(
+                path = path,
+                brush = waveBrush,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        } else {
+            drawPath(
+                path = path,
+                color = color.copy(alpha = 0.85f),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
     }
 }
 
@@ -260,16 +291,27 @@ private fun TypeBadge(item: LogItem) {
     val badgeShape = if (isMoment) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Clover4Leaf.toShape()
     val resId = if (isMoment) R.drawable.ic_moment_span else R.drawable.ic_thing_point
     val label = if (isMoment) "Session" else "Moment"
+    // Running cards harmonize badge surface directly with the card so no accent clashes across themes.
+    val bgColor = when {
+        item.isRunning -> MaterialTheme.colorScheme.surface.copy(alpha = 0.48f)
+        isMoment -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val fgColor = when {
+        item.isRunning -> MaterialTheme.colorScheme.onPrimaryContainer
+        isMoment -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
     Surface(
         shape = badgeShape,
-        color = if (isMoment) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        color = bgColor,
         modifier = Modifier.size(46.dp).semantics { contentDescription = label },
     ) {
         Icon(
             painterResource(resId),
             contentDescription = null,
             modifier = Modifier.padding(11.dp),
-            tint = if (isMoment) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+            tint = fgColor,
         )
     }
 }
@@ -285,6 +327,8 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
                 " · ${Formatters.duration(item.duration(item.end)!!)}",
             style = MonoTimeStyle,
             color = muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
 
         else -> {
@@ -303,10 +347,21 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
             } else {
                 "${Formatters.dayLabel(startDate, today)} ${Formatters.time(item.start, use24h, zone)}"
             }
+            val elapsed = Formatters.stopwatch(item.duration(now)!!)
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val subColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
             Text(
-                "$startPrefix → now · ${Formatters.stopwatch(item.duration(now)!!)}",
-                style = MonoTimeStyle.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = primaryColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)) {
+                        append(elapsed)
+                    }
+                    withStyle(SpanStyle(color = subColor, fontWeight = FontWeight.Normal, fontSize = 12.sp)) {
+                        append("  ·  since $startPrefix")
+                    }
+                },
+                style = MonoTimeStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
