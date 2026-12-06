@@ -24,8 +24,8 @@ android {
         applicationId = "dev.aforapple3763.timelog"
         minSdk = 29 // Android 10+
         targetSdk = 35 // Android 15
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 1
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

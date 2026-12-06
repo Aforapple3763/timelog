@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -145,6 +146,13 @@ fun SettingsDialog(
     var showBgDisclosure by remember { mutableStateOf(false) }
     var locGranted by remember { mutableStateOf(checkLocationPermission()) }
     var bgGranted by remember { mutableStateOf(checkBackgroundLocation()) }
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "1.0.0"
+    }
     val uriHandler = LocalUriHandler.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -460,7 +468,7 @@ fun SettingsDialog(
                 }
 
                 Text(
-                    "Timelog 1.2.2",
+                    "Timelog $appVersion",
                     style = MonoTimeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

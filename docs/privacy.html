@@ -65,14 +65,15 @@
     <p><strong>Timelog does not collect, send, or share any user data.</strong> The app does not request Android's <code>INTERNET</code> or <code>ACCESS_NETWORK_STATE</code> permissions.</p>
 
     <h2>Local storage</h2>
-    <p>Your Sessions, Moments, tags, saved places, and settings stay inside Android's private app storage on your phone. Automatic cloud backup and device extraction are disabled for the database and preferences. If you export a CSV file, Android writes it only to the location you pick.</p>
+    <p>Your Sessions, Moments, tags, saved places, and settings stay inside Android's private app storage on your phone. Automatic cloud backup and device extraction are disabled for the database and preferences. If you export or import a CSV file, Android only accesses the file you pick through the system file picker.</p>
 
-    <h2>Optional location &amp; notifications</h2>
-    <p>Location permissions (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, and optional <code>ACCESS_BACKGROUND_LOCATION</code>) and <code>POST_NOTIFICATIONS</code> are only requested if you set up Saved Places in Settings.</p>
+    <h2>Optional notifications &amp; location</h2>
+    <p><code>POST_NOTIFICATIONS</code> (Android 13+) is used locally for live status-bar timer notifications while a Session is running (with quick Stop and Delete actions) and for arrival/departure prompts if you configure Saved Places.</p>
+    <p>Location permissions (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, and optional <code>ACCESS_BACKGROUND_LOCATION</code>) are only requested if you set up Saved Places in Settings.</p>
     <ul>
       <li>Place coordinates stay on your phone and are used locally by Android's geofencing API to show arrival or departure reminders, including when the app is closed if you grant background location.</li>
       <li>No location data is ever uploaded or shared with the developer or third parties.</li>
-      <li>You can delete saved places or turn off location permission anytime in Android Settings.</li>
+      <li>You can delete saved places or turn off location or notification permissions anytime in Android Settings.</li>
     </ul>
 
     <h2>Ads and analytics</h2>
