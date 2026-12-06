@@ -108,7 +108,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 
-private const val PRIVACY_POLICY_URL = "https://aforapple3763.github.io/timelog/privacy.html"
+private const val PRIVACY_POLICY_URL = "https://zlobonski.github.io/timelog/privacy.html"
 
 private val TagColorNames = listOf(
     "Red", "Orange", "Amber", "Green", "Teal", "Blue", "Purple", "Pink", "Slate",

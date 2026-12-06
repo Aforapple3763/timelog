@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Aforapple3763/timelog/releases/latest">Download v1.0.0 APK</a></strong>
+  <strong><a href="https://github.com/zlobonski/timelog/releases/latest">Download v1.0.0 APK</a></strong>
   &nbsp;·&nbsp;
-  <a href="https://aforapple3763.github.io/timelog/">Website</a>
+  <a href="https://zlobonski.github.io/timelog/">Website</a>
   &nbsp;·&nbsp;
-  <a href="https://aforapple3763.github.io/timelog/privacy.html">Privacy Policy</a>
+  <a href="https://zlobonski.github.io/timelog/privacy.html">Privacy Policy</a>
   &nbsp;·&nbsp;
   <a href="LICENSE">Apache 2.0</a>
 </p>
@@ -86,8 +86,8 @@
 
 ## Install
 
-- **GitHub Releases:** Download `Timelog-v1.0.0-release.apk` from [Releases](https://github.com/Aforapple3763/timelog/releases/latest) (Android 10 / API 29 and newer).
-- **Obtainium:** Add `https://github.com/Aforapple3763/timelog` in [Obtainium](https://obtainium.imranr.dev/) for automatic updates from GitHub Releases.
+- **GitHub Releases:** Download `Timelog-v1.0.0-release.apk` from [Releases](https://github.com/zlobonski/timelog/releases/latest) (Android 10 / API 29 and newer).
+- **Obtainium:** Add `https://github.com/zlobonski/timelog` in [Obtainium](https://obtainium.imranr.dev/) for automatic updates from GitHub Releases.
 
 ---
 
@@ -127,6 +127,6 @@ To build a signed release APK/AAB, copy `keystore.properties.example` to `keysto
 
 ## Privacy & License
 
-Timelog collects nothing and has zero network access. Read the full [Privacy Policy](https://aforapple3763.github.io/timelog/privacy.html).
+Timelog collects nothing and has zero network access. Read the full [Privacy Policy](https://zlobonski.github.io/timelog/privacy.html).
 
 Licensed under the [Apache License 2.0](LICENSE).

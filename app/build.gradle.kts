@@ -21,7 +21,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.aforapple3763.timelog"
+        applicationId = "dev.zlobonski.timelog"
         minSdk = 29 // Android 10+
         targetSdk = 35 // Android 15
         versionCode = 1
