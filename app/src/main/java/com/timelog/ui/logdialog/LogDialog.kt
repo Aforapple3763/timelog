@@ -50,9 +50,11 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -60,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +83,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -90,6 +94,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.timelog.R
 import com.timelog.data.db.LogType
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogDraft
@@ -115,7 +120,7 @@ import kotlin.math.abs
  *  - Card 2: Tags directly below Title for immediate 1-tap access even while the keyboard is open.
  *  - Card 3: Live-ticking Time ("Now" advances continuously with the clock until manually adjusted) + End presets.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LogDialog(
     editing: LogItem?,
@@ -219,10 +224,29 @@ fun LogDialog(
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (editing != null) {
+                    val isSession = editing.isMoment
+                    Surface(
+                        shape = if (isSession) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Clover4Leaf.toShape(),
+                        color = if (isSession) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(if (isSession) R.drawable.ic_moment_span else R.drawable.ic_thing_point),
+                            contentDescription = null,
+                            tint = if (isSession) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
                 Text(
                     when {
-                        editing != null -> "Edit log"
+                        editing != null && editing.isMoment -> "Edit session"
+                        editing != null -> "Edit moment"
                         prefillStart != null && prefillEnd != null -> "Fill gap"
                         else -> "New log"
                     },
@@ -232,13 +256,16 @@ fun LogDialog(
                 IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Close") }
             }
 
-            ExpressiveChoiceRow(
-                options = listOf(LogType.MOMENT to "Sessions", LogType.THING to "Moments"),
-                selected = type,
-                onSelect = { type = it },
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                itemTag = { if (it == LogType.MOMENT) "tab_sessions" else "tab_moments" },
-            )
+            // Show Sessions | Moments switcher only when creating a new log; Edit mode stays focused on its own type
+            if (editing == null) {
+                ExpressiveChoiceRow(
+                    options = listOf(LogType.MOMENT to "Sessions", LogType.THING to "Moments"),
+                    selected = type,
+                    onSelect = { type = it },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    itemTag = { if (it == LogType.MOMENT) "tab_sessions" else "tab_moments" },
+                )
+            }
 
             Column(
                 Modifier

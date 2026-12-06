@@ -157,8 +157,8 @@ fun MainScreen(viewModel: MainViewModel) {
         if (granted) NotificationHelper.syncRunningSessionsAsync(context)
     }
 
-    // Sync ongoing status bar notifications & request POST_NOTIFICATIONS smoothly on Android 13+ on first active session
-    LaunchedEffect(state.runningLogs, state.settings.use24h) {
+    // Sync ongoing themed status bar notifications & request POST_NOTIFICATIONS smoothly on Android 13+ on first active session
+    LaunchedEffect(state.runningLogs, state.settings.use24h, state.settings.accent, state.settings.themeMode) {
         if (state.runningLogs.isNotEmpty()) {
             if (!NotificationHelper.hasNotificationPermission(context) &&
                 !askedNotifPermission &&
@@ -167,10 +167,20 @@ fun MainScreen(viewModel: MainViewModel) {
                 askedNotifPermission = true
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                NotificationHelper.syncRunningSessions(context, state.runningLogs, state.settings.use24h)
+                NotificationHelper.syncRunningSessions(
+                    context = context,
+                    running = state.runningLogs,
+                    use24h = state.settings.use24h,
+                    accent = state.settings.accent,
+                )
             }
         } else {
-            NotificationHelper.syncRunningSessions(context, emptyList(), state.settings.use24h)
+            NotificationHelper.syncRunningSessions(
+                context = context,
+                running = emptyList(),
+                use24h = state.settings.use24h,
+                accent = state.settings.accent,
+            )
         }
     }
 
