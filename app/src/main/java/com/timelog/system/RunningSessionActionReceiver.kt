@@ -14,12 +14,12 @@ import java.time.Instant
 
 /**
  * Non-exported BroadcastReceiver for interactive ongoing-session notification actions
- * ("Stop" on an individual running Session or "Stop all" on the grouped summary).
+ * ("Stop", "Delete" on an individual running Session, or "Stop all" on the grouped summary).
  */
 class RunningSessionActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != ACTION_STOP_ONE && action != ACTION_STOP_ALL) return
+        if (action != ACTION_STOP_ONE && action != ACTION_DELETE_ONE && action != ACTION_STOP_ALL) return
         val pending = goAsync()
         scope.launch {
             try {
@@ -35,6 +35,19 @@ class RunningSessionActionReceiver : BroadcastReceiver() {
                             ep.logRepository().stopMoment(id, end)
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(context, "Stopped \"${running.log.title}\"", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            NotificationHelper.syncRunningSessionsAsync(context)
+                        }
+                    }
+
+                    ACTION_DELETE_ONE -> {
+                        val id = intent.getLongExtra(EXTRA_LOG_ID, 0L)
+                        if (id <= 0L) return@launch
+                        val deleted = ep.logRepository().delete(id)
+                        if (deleted != null) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(context, "Deleted \"${deleted.title}\"", Toast.LENGTH_SHORT).show()
                             }
                         } else {
                             NotificationHelper.syncRunningSessionsAsync(context)
@@ -65,6 +78,7 @@ class RunningSessionActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_STOP_ONE = "com.timelog.running.STOP_ONE"
+        const val ACTION_DELETE_ONE = "com.timelog.running.DELETE_ONE"
         const val ACTION_STOP_ALL = "com.timelog.running.STOP_ALL"
         const val EXTRA_LOG_ID = "log_id"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

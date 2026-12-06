@@ -18,7 +18,6 @@ import com.timelog.MainActivity
 import com.timelog.R
 import com.timelog.data.AppAccent
 import com.timelog.data.db.LogType
-import com.timelog.domain.Formatters
 import com.timelog.domain.LogItem
 import com.timelog.domain.SavedPlace
 import dagger.hilt.android.EntryPointAccessors
@@ -27,11 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 object NotificationHelper {
     const val CHANNEL_PLACES = "place_suggestions"
@@ -115,7 +109,7 @@ object NotificationHelper {
             "Active sessions",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Silent live timer with 1-tap Stop and Edit actions while a Session is running"
+            description = "Silent live timer with 1-tap Stop and Delete actions while a Session is running"
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
@@ -144,23 +138,12 @@ object NotificationHelper {
         }
     }
 
-    private fun compactStartLabel(start: Instant, use24h: Boolean, zone: ZoneId): String {
-        val startDate = start.atZone(zone).toLocalDate()
-        val today = LocalDate.now(zone)
-        val time = Formatters.time(start, use24h, zone)
-        return when (startDate) {
-            today -> time
-            today.minusDays(1) -> "Yest $time"
-            else -> "${startDate.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))} $time"
-        }
-    }
-
     /**
-     * Publishes themed, universally compatible (`DecoratedCustomViewStyle` + `RemoteViews`) ongoing
-     * notifications matching Timelog's card design and active AppAccent:
-     *  - Collapsed: `[Title]` / `[Start time · Live Chronometer]` on the left + accent pill `[Stop]` on the right.
-     *  - Expanded: adds tag badge (when tagged) + tonal `[Edit]` pill alongside the accent `[Stop]` pill.
-     *  - 2+ active: groups each live Session cleanly under a themed summary card with a 1-tap `[Stop all]` pill.
+     * Publishes themed, Android 10–15 guideline-compliant (`DecoratedCustomViewStyle` + `RemoteViews`)
+     * ongoing notifications using the system typeface (tabular numerals) and Timelog's active AppAccent:
+     *  - Collapsed: `[Title]` + `[Live Chronometer]` on the left, accent pill `[Stop]` on the right.
+     *  - Expanded: adds tag badge (when tagged) + tonal `[Delete]` pill alongside the accent `[Stop]` pill.
+     *  - 2+ active: groups live Sessions cleanly under a themed summary with a 1-tap `[Stop all]` pill.
      */
     fun syncRunningSessions(
         context: Context,
@@ -188,7 +171,6 @@ object NotificationHelper {
             return
         }
 
-        val zone = ZoneId.systemDefault()
         val style = styleFor(context, accent)
         val shown = running.take(MAX_INDIVIDUAL_RUNNING_NOTIFS)
         val useGroup = running.size > 1
@@ -210,14 +192,14 @@ object NotificationHelper {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val editIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(DeepLinkExtras.EDIT_LOG_ID, session.id)
+            val deleteIntent = Intent(context, RunningSessionActionReceiver::class.java).apply {
+                action = RunningSessionActionReceiver.ACTION_DELETE_ONE
+                putExtra(RunningSessionActionReceiver.EXTRA_LOG_ID, session.id)
             }
-            val editPi = PendingIntent.getActivity(
+            val deletePi = PendingIntent.getBroadcast(
                 context,
                 notifId + 100_000,
-                editIntent,
+                deleteIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
@@ -232,14 +214,12 @@ object NotificationHelper {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val startStr = compactStartLabel(session.start, use24h, zone)
             val elapsedMillis = (nowMillis - session.start.toEpochMilli()).coerceAtLeast(0L)
             val chronoBase = elapsedNow - elapsedMillis
 
-            // Collapsed custom RemoteViews: Title + "14:04 · 00:42:18" + accent pill [Stop]
+            // Collapsed custom RemoteViews (<= 48dp Android 12+ guideline): Title + Live Timer + accent [Stop] pill
             val compactViews = RemoteViews(context.packageName, R.layout.notif_running_session).apply {
                 setTextViewText(R.id.notif_title, session.title)
-                setTextViewText(R.id.notif_started, "$startStr · ")
                 setChronometer(R.id.notif_chronometer, chronoBase, "%s", true)
                 setTextColor(R.id.notif_chronometer, style.primaryColor)
                 setTextViewText(R.id.notif_stop_btn, "Stop")
@@ -248,10 +228,9 @@ object NotificationHelper {
                 setOnClickPendingIntent(R.id.notif_stop_btn, stopPi)
             }
 
-            // Expanded custom RemoteViews: Title + tag badge + "Started 14:04 · 00:42:18" + [Edit] + [Stop]
+            // Expanded custom RemoteViews: Title + Live Timer + optional tag pill + tonal [Delete] + accent [Stop]
             val expandedViews = RemoteViews(context.packageName, R.layout.notif_running_session_expanded).apply {
                 setTextViewText(R.id.notif_title, session.title)
-                setTextViewText(R.id.notif_started, "Started $startStr · ")
                 setChronometer(R.id.notif_chronometer, chronoBase, "%s", true)
                 setTextColor(R.id.notif_chronometer, style.primaryColor)
                 val firstTag = session.tags.firstOrNull()
@@ -263,9 +242,9 @@ object NotificationHelper {
                 } else {
                     setViewVisibility(R.id.notif_tag, View.GONE)
                 }
-                setInt(R.id.notif_edit_btn, "setBackgroundResource", style.tonalBtnBg)
-                setTextColor(R.id.notif_edit_btn, style.onTonalColor)
-                setOnClickPendingIntent(R.id.notif_edit_btn, editPi)
+                setInt(R.id.notif_delete_btn, "setBackgroundResource", style.tonalBtnBg)
+                setTextColor(R.id.notif_delete_btn, style.onTonalColor)
+                setOnClickPendingIntent(R.id.notif_delete_btn, deletePi)
 
                 setTextViewText(R.id.notif_stop_btn, "Stop")
                 setInt(R.id.notif_stop_btn, "setBackgroundResource", style.primaryBtnBg)
@@ -278,12 +257,13 @@ object NotificationHelper {
                 .setColor(style.primaryColor)
                 // Standard fallback fields for Wear OS, Android Auto, AOD, and compact OEM lockscreens
                 .setContentTitle(session.title)
-                .setContentText("Started $startStr")
+                .setContentText("Session running")
                 .setWhen(session.start.toEpochMilli())
                 .setShowWhen(false)
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 .setCustomContentView(compactViews)
                 .setCustomBigContentView(expandedViews)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
@@ -322,7 +302,6 @@ object NotificationHelper {
             val chronoBase = elapsedNow - elapsedMillis
             val summaryViews = RemoteViews(context.packageName, R.layout.notif_running_session).apply {
                 setTextViewText(R.id.notif_title, "${running.size} active sessions")
-                setTextViewText(R.id.notif_started, "${latest.title} · ")
                 setChronometer(R.id.notif_chronometer, chronoBase, "%s", true)
                 setTextColor(R.id.notif_chronometer, style.primaryColor)
                 setTextViewText(R.id.notif_stop_btn, "Stop all")
@@ -339,6 +318,7 @@ object NotificationHelper {
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 .setCustomContentView(summaryViews)
                 .setCustomBigContentView(summaryViews)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setShowWhen(false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

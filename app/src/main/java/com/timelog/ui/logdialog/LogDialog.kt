@@ -45,10 +45,14 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -155,6 +159,7 @@ fun LogDialog(
     }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
     var titleFocused by remember { mutableStateOf(false) }
     var noteFocused by remember { mutableStateOf(false) }
 
@@ -227,7 +232,7 @@ fun LogDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (editing != null) {
-                    val isSession = editing.isMoment
+                    val isSession = type == LogType.MOMENT
                     Surface(
                         shape = if (isSession) MaterialShapes.Cookie9Sided.toShape() else MaterialShapes.Clover4Leaf.toShape(),
                         color = if (isSession) MaterialTheme.colorScheme.tertiaryContainer
@@ -245,7 +250,7 @@ fun LogDialog(
                 }
                 Text(
                     when {
-                        editing != null && editing.isMoment -> "Edit session"
+                        editing != null && type == LogType.MOMENT -> "Edit session"
                         editing != null -> "Edit moment"
                         prefillStart != null && prefillEnd != null -> "Fill gap"
                         else -> "New log"
@@ -253,6 +258,29 @@ fun LogDialog(
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )
+                if (editing != null) {
+                    Box {
+                        IconButton(onClick = { overflowOpen = true }) {
+                            Icon(Icons.Outlined.MoreVert, "More options")
+                        }
+                        DropdownMenu(
+                            expanded = overflowOpen,
+                            onDismissRequest = { overflowOpen = false },
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            val toSession = type != LogType.MOMENT
+                            DropdownMenuItem(
+                                text = { Text(if (toSession) "Convert to session" else "Convert to moment") },
+                                leadingIcon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = null) },
+                                onClick = {
+                                    overflowOpen = false
+                                    type = if (toSession) LogType.MOMENT else LogType.THING
+                                    if (!toSession) end = null
+                                },
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = close) { Icon(Icons.Outlined.Close, "Close") }
             }
 
@@ -332,7 +360,11 @@ fun LogDialog(
                         )
                         if (title.isNotEmpty()) {
                             IconButton(
-                                onClick = { title = "" },
+                                onClick = {
+                                    title = ""
+                                    runCatching { titleFocus.requestFocus() }
+                                    keyboard?.show()
+                                },
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
@@ -576,7 +608,9 @@ fun LogDialog(
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     DateTimeField(b, { end = it }, use24h, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { end = null }) { Icon(Icons.Outlined.Close, "Clear end") }
+                                    if (editing == null) {
+                                        IconButton(onClick = { end = null }) { Icon(Icons.Outlined.Close, "Clear end") }
+                                    }
                                 }
                                 Text(
                                     if (d.isNegative) "End is before start" else "Duration: ${Formatters.duration(d)}",

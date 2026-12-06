@@ -107,7 +107,7 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
                     )
                     1 -> TutorialSlide(
                         title = "Swipe to repeat, live in status bar",
-                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). Active Sessions also show a quiet live timer in your notification shade with 1-tap Stop and Edit.",
+                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). Active Sessions also show a quiet live timer in your notification shade with 1-tap Stop and Delete.",
                         visual = { GesturesAndFillVisual() },
                     )
                     2 -> TutorialSlide(
@@ -305,7 +305,7 @@ private fun GesturesAndFillVisual() {
             )
             Column(Modifier.weight(1f)) {
                 Text("Deep work · 00:42:18", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
-                Text("Stop · Edit in notification shade", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Stop · Delete in notification shade", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
