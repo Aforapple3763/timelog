@@ -6,56 +6,82 @@
   <title>Privacy Policy — Timelog</title>
   <link rel="icon" type="image/png" href="assets/icon-512.png" />
   <style>
+    @font-face {
+      font-family: "Google Sans Flex";
+      src: url("assets/fonts/google-sans-flex-latin.woff2") format("woff2");
+      font-weight: 400 750;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Google Sans Code";
+      src: url("assets/fonts/google-sans-code-latin.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
     :root {
-      --bg: #F9F9FF;
-      --surface: #ECEEF5;
-      --border: #D4D9E6;
-      --fg: #191C20;
-      --muted: #4E5563;
+      --bg: #F8F9FE;
+      --surface: #EFF2F9;
+      --rule: rgba(25, 28, 32, 0.11);
+      --fg: #181B20;
+      --muted: #505766;
       --accent: #335CA8;
+      --sans: "Google Sans Flex", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "Google Sans Code", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #111318;
-        --surface: #1D2024;
-        --border: #33353A;
-        --fg: #E2E2E9;
-        --muted: #B4B8C4;
+        --bg: #101217;
+        --surface: #181B22;
+        --rule: rgba(226, 230, 240, 0.11);
+        --fg: #E6E8F0;
+        --muted: #9BA2B2;
         --accent: #ADC6FF;
       }
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: var(--sans);
       background: var(--bg);
       color: var(--fg);
       line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
     }
-    main { max-width: 700px; margin: 0 auto; padding: 48px 24px 72px; }
-    header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
-    header img { width: 48px; height: 48px; border-radius: 12px; border: 1px solid var(--border); }
-    h1 { margin: 0; font-size: 1.75rem; }
-    .meta { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
-    h2 { margin-top: 28px; font-size: 1.1rem; }
-    p, li { color: var(--muted); }
-    strong { color: var(--fg); }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    main { max-width: 680px; margin: 0 auto; padding: 56px 24px 84px; }
+    header {
+      display: flex; align-items: center; gap: 16px;
+      padding-bottom: 24px; margin-bottom: 28px; border-bottom: 1px solid var(--rule);
+    }
+    header img { width: 46px; height: 46px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+    h1 { margin: 0; font-size: 1.85rem; font-weight: 640; letter-spacing: -0.03em; line-height: 1.15; }
+    .meta { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    h2 { margin: 32px 0 10px; font-size: 1.12rem; font-weight: 620; letter-spacing: -0.015em; }
+    p, li { color: var(--muted); text-wrap: pretty; }
+    ul { padding-left: 20px; }
+    li + li { margin-top: 6px; }
+    strong { color: var(--fg); font-weight: 620; }
+    a { color: var(--accent); text-decoration: none; font-weight: 500; }
+    a:hover { text-decoration: underline; text-underline-offset: 3px; }
     code {
+      font-family: var(--mono);
       background: var(--surface);
       padding: 2px 6px;
       border-radius: 6px;
-      font-size: 0.9em;
+      font-size: 0.84em;
       color: var(--fg);
     }
-    footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.88rem; color: var(--muted); }
+    footer {
+      margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--rule);
+      font-size: 0.9rem;
+    }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <img src="assets/icon-512.png" alt="Timelog icon" />
+      <img src="assets/icon-512.png" alt="Timelog icon" width="46" height="46" />
       <div>
         <h1>Privacy Policy</h1>
         <div class="meta">Timelog (<code>dev.zlobonski.timelog</code>) · Updated December 2026</div>

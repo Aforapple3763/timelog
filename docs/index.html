@@ -7,8 +7,10 @@
   <meta name="description" content="Log timed Sessions and quick Moments on Android 10+. 100% offline with zero internet permission, live status-bar timer, interactive 24-hour My Day view, widgets, and CSV import/export." />
   <link rel="canonical" href="https://zlobonski.github.io/timelog/" />
   <link rel="icon" type="image/png" href="assets/icon-512.png" />
+  <link rel="preload" href="assets/fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/google-sans-code-latin.woff2" as="font" type="font/woff2" crossorigin />
 
-  <!-- Open Graph / Social Share Preview -->
+  <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Timelog" />
   <meta property="og:title" content="Timelog — Offline Time &amp; Moment Tracker for Android" />
@@ -19,131 +21,167 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Timelog v1.0.0 offline Android time tracker showing live timer and interactive 24-hour My Day view" />
 
-  <!-- Twitter / X Card -->
+  <!-- Twitter / X -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Timelog — Offline Time &amp; Moment Tracker for Android" />
   <meta name="twitter:description" content="Log timed Sessions and quick Moments on Android 10+. 100% offline, 5.8 MB APK, zero internet permission." />
   <meta name="twitter:image" content="https://zlobonski.github.io/timelog/assets/og-card.png" />
 
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('tl_theme');
+        var savedAccent = localStorage.getItem('tl_accent');
+        var dark = savedTheme ? savedTheme === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        if (savedAccent && /^(blue|purple|forest|crimson|amber|mono)$/.test(savedAccent)) {
+          document.documentElement.setAttribute('data-accent', savedAccent);
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <style>
+    @font-face {
+      font-family: "Google Sans Flex";
+      src: url("assets/fonts/google-sans-flex-latin.woff2") format("woff2");
+      font-weight: 400 750;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Google Sans Code";
+      src: url("assets/fonts/google-sans-code-latin.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    /* =====================================================================
+       Timelog authentic M3E palettes (exact Theme.kt tokens, Blue default)
+       ===================================================================== */
     :root {
-      --bg: #F9F9FF;
-      --surface: #ECEEF5;
-      --surface-hi: #E6E8EF;
-      --card: #FFFFFF;
-      --border: #D4D9E6;
-      --fg: #191C20;
-      --muted: #4E5563;
+      --bg: #F8F9FE;
+      --surface-low: #EFF2F9;
+      --surface-hi: #E5EAF4;
+      --rule: rgba(25, 28, 32, 0.11);
+      --fg: #181B20;
+      --muted: #505766;
       --primary: #335CA8;
       --on-primary: #FFFFFF;
       --container: #D8E2FF;
       --on-container: #001A41;
       --live-bg: #335CA8;
+      --live-badge: rgba(0, 26, 65, 0.28);
       --live-fg: #FFFFFF;
       --live-sub: #D8E2FF;
+      --live-wave: rgba(216, 226, 255, 0.85);
       --live-btn-bg: #D8E2FF;
       --live-btn-fg: #001A41;
-      --track: #E1E5F0;
-      --glow: rgba(51, 92, 168, 0.14);
-      --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --track: #E1E6F2;
+      --shadow-card: 0 18px 40px -16px rgba(17, 29, 58, 0.16);
+      --shadow-shot: 0 16px 36px -14px rgba(17, 29, 58, 0.20), 0 1px 2px rgba(17, 29, 58, 0.08);
+      --sans: "Google Sans Flex", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "Google Sans Code", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     html[data-theme="dark"] {
-      --bg: #111318;
-      --surface: #191C20;
-      --surface-hi: #282A2F;
-      --card: #1D2024;
-      --border: #33353A;
-      --fg: #E2E2E9;
-      --muted: #B4B8C4;
+      --bg: #101217;
+      --surface-low: #181B22;
+      --surface-hi: #22262F;
+      --rule: rgba(226, 230, 240, 0.11);
+      --fg: #E6E8F0;
+      --muted: #9BA2B2;
       --primary: #ADC6FF;
       --on-primary: #002E69;
       --container: #14448F;
       --on-container: #D8E2FF;
       --live-bg: #14448F;
+      --live-badge: rgba(0, 14, 38, 0.42);
       --live-fg: #FFFFFF;
       --live-sub: #D8E2FF;
+      --live-wave: rgba(173, 198, 255, 0.82);
       --live-btn-bg: #D8E2FF;
       --live-btn-fg: #001A41;
-      --track: #111318;
-      --glow: rgba(120, 165, 255, 0.18);
+      --track: #0F1116;
+      --shadow-card: 0 22px 48px -18px rgba(0, 0, 0, 0.52);
+      --shadow-shot: 0 20px 44px -16px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.07);
     }
 
-    /* Authentic 6 handcrafted accent palettes mirrored from Theme.kt */
     html[data-accent="purple"] {
-      --bg: #FEF7FF; --surface: #F3EDF7; --surface-hi: #ECE6F0; --border: #E0D8E8;
-      --fg: #1D1B20; --muted: #56505E; --primary: #6750A4; --on-primary: #FFFFFF;
+      --bg: #FDF8FF; --surface-low: #F4EEF8; --surface-hi: #EAE2F2;
+      --fg: #1D1B20; --muted: #585261; --primary: #6750A4; --on-primary: #FFFFFF;
       --container: #EADDFF; --on-container: #21005D; --live-bg: #6750A4;
-      --live-sub: #EADDFF; --live-btn-bg: #EADDFF; --live-btn-fg: #21005D;
-      --track: #E7E0EC; --glow: rgba(103, 80, 164, 0.14);
+      --live-sub: #EADDFF; --live-wave: rgba(234, 221, 255, 0.85);
+      --live-btn-bg: #EADDFF; --live-btn-fg: #21005D; --track: #E7E0EC;
     }
     html[data-theme="dark"][data-accent="purple"] {
-      --bg: #141218; --surface: #1D1B20; --surface-hi: #2B2930; --card: #211F26; --border: #36343B;
-      --fg: #E6E0E9; --muted: #B8B0C2; --primary: #D0BCFF; --on-primary: #381E72;
+      --bg: #131118; --surface-low: #1C1A22; --surface-hi: #27242E;
+      --fg: #EAE4F0; --muted: #A69FB2; --primary: #D0BCFF; --on-primary: #381E72;
       --container: #4F378B; --on-container: #EADDFF; --live-bg: #4F378B;
-      --live-sub: #EADDFF; --live-btn-bg: #EADDFF; --live-btn-fg: #21005D;
-      --track: #141218; --glow: rgba(164, 130, 255, 0.18);
+      --live-sub: #EADDFF; --live-wave: rgba(208, 188, 255, 0.82);
+      --live-btn-bg: #EADDFF; --live-btn-fg: #21005D; --track: #110F15;
     }
 
     html[data-accent="forest"] {
-      --bg: #F6FBF6; --surface: #EAEFEA; --surface-hi: #E4EAE5; --border: #CED9D0;
-      --fg: #171D19; --muted: #46524B; --primary: #2D6A4F; --on-primary: #FFFFFF;
+      --bg: #F5FAF6; --surface-low: #EBF2EC; --surface-hi: #E0EAE2;
+      --fg: #161D18; --muted: #4A574F; --primary: #2D6A4F; --on-primary: #FFFFFF;
       --container: #B7F1D0; --on-container: #002114; --live-bg: #2D6A4F;
-      --live-sub: #B7F1D0; --live-btn-bg: #B7F1D0; --live-btn-fg: #002114;
-      --track: #DCE5DD; --glow: rgba(45, 106, 79, 0.14);
+      --live-sub: #B7F1D0; --live-wave: rgba(183, 241, 208, 0.85);
+      --live-btn-bg: #B7F1D0; --live-btn-fg: #002114; --track: #DCE6DE;
     }
     html[data-theme="dark"][data-accent="forest"] {
-      --bg: #0F1512; --surface: #171D19; --surface-hi: #262B28; --card: #1B211E; --border: #313633;
-      --fg: #DFE4DF; --muted: #B2BDB5; --primary: #9BD4B4; --on-primary: #003824;
+      --bg: #0E1411; --surface-low: #161D19; --surface-hi: #212924;
+      --fg: #E1E7E2; --muted: #98A69D; --primary: #9BD4B4; --on-primary: #003824;
       --container: #105138; --on-container: #B7F1D0; --live-bg: #105138;
-      --live-sub: #B7F1D0; --live-btn-bg: #B7F1D0; --live-btn-fg: #002114;
-      --track: #0F1512; --glow: rgba(110, 200, 150, 0.16);
+      --live-sub: #B7F1D0; --live-wave: rgba(155, 212, 180, 0.82);
+      --live-btn-bg: #B7F1D0; --live-btn-fg: #002114; --track: #0C110E;
     }
 
     html[data-accent="crimson"] {
-      --bg: #FFF8F7; --surface: #FCEAE7; --surface-hi: #F6E4E1; --border: #E6CFCB;
-      --fg: #231918; --muted: #5A4846; --primary: #B83227; --on-primary: #FFFFFF;
+      --bg: #FFF8F7; --surface-low: #F9ECEA; --surface-hi: #F2DFDC;
+      --fg: #221817; --muted: #5F4C4A; --primary: #B83227; --on-primary: #FFFFFF;
       --container: #FFDAD5; --on-container: #410002; --live-bg: #B83227;
-      --live-sub: #FFDAD5; --live-btn-bg: #FFDAD5; --live-btn-fg: #410002;
-      --track: #F0DDDA; --glow: rgba(184, 50, 39, 0.14);
+      --live-sub: #FFDAD5; --live-wave: rgba(255, 218, 213, 0.85);
+      --live-btn-bg: #FFDAD5; --live-btn-fg: #410002; --track: #EFE0DD;
     }
     html[data-theme="dark"][data-accent="crimson"] {
-      --bg: #1A1110; --surface: #231918; --surface-hi: #322826; --card: #271D1C; --border: #3D3231;
-      --fg: #F1DFDC; --muted: #C9B4B0; --primary: #FFB4AA; --on-primary: #690005;
+      --bg: #19100F; --surface-low: #231918; --surface-hi: #2E2322;
+      --fg: #F2E2DF; --muted: #B69F9B; --primary: #FFB4AA; --on-primary: #690005;
       --container: #931A13; --on-container: #FFDAD5; --live-bg: #931A13;
-      --live-sub: #FFDAD5; --live-btn-bg: #FFDAD5; --live-btn-fg: #410002;
-      --track: #1A1110; --glow: rgba(255, 120, 110, 0.16);
+      --live-sub: #FFDAD5; --live-wave: rgba(255, 180, 170, 0.82);
+      --live-btn-bg: #FFDAD5; --live-btn-fg: #410002; --track: #150D0C;
     }
 
     html[data-accent="amber"] {
-      --bg: #FFF8F4; --surface: #F7ECE3; --surface-hi: #F1E6DD; --border: #E0D0C2;
-      --fg: #211A14; --muted: #574A3E; --primary: #9A5B13; --on-primary: #FFFFFF;
-      --container: #FFDDB8; --on-container: #311300; --live-bg: #9A5B13;
-      --live-sub: #FFDDB8; --live-btn-bg: #FFDDB8; --live-btn-fg: #311300;
-      --track: #EFE0D2; --glow: rgba(154, 91, 19, 0.14);
+      --bg: #FFF9F5; --surface-low: #F6EDE5; --surface-hi: #EDE0D4;
+      --fg: #201A14; --muted: #5C4E42; --primary: #8C510F; --on-primary: #FFFFFF;
+      --container: #FFDDB8; --on-container: #311300; --live-bg: #8C510F;
+      --live-sub: #FFF0DF; --live-wave: rgba(255, 240, 223, 0.88);
+      --live-btn-bg: #FFF0DF; --live-btn-fg: #311300; --track: #ECE0D5;
     }
     html[data-theme="dark"][data-accent="amber"] {
-      --bg: #18120D; --surface: #211A14; --surface-hi: #302922; --card: #251E18; --border: #3B332C;
-      --fg: #EEE0D5; --muted: #C4B3A4; --primary: #FFB870; --on-primary: #4E2600;
+      --bg: #17110C; --surface-low: #211A14; --surface-hi: #2C231C;
+      --fg: #EFE3D8; --muted: #B09F90; --primary: #FFB870; --on-primary: #4E2600;
       --container: #733F00; --on-container: #FFDDB8; --live-bg: #733F00;
-      --live-sub: #FFDDB8; --live-btn-bg: #FFDDB8; --live-btn-fg: #311300;
-      --track: #18120D; --glow: rgba(255, 175, 95, 0.16);
+      --live-sub: #FFDDB8; --live-wave: rgba(255, 184, 112, 0.82);
+      --live-btn-bg: #FFDDB8; --live-btn-fg: #311300; --track: #130E0A;
     }
 
     html[data-accent="mono"] {
-      --bg: #FAFAFB; --surface: #EEEEF1; --surface-hi: #E7E7EB; --border: #D4D4D8;
+      --bg: #FAFAFB; --surface-low: #F0F0F3; --surface-hi: #E5E5EA;
       --fg: #18181B; --muted: #52525B; --primary: #1C1C1E; --on-primary: #FFFFFF;
-      --container: #E2E2E7; --on-container: #111113; --live-bg: #1C1C1E;
-      --live-sub: #D4D4D8; --live-btn-bg: #FAFAFB; --live-btn-fg: #111113;
-      --track: #E4E4E7; --glow: rgba(82, 82, 91, 0.10);
+      --container: #E4E4E8; --on-container: #111113; --live-bg: #1C1C1E;
+      --live-sub: #D4D4D8; --live-wave: rgba(212, 212, 216, 0.80);
+      --live-btn-bg: #FAFAFB; --live-btn-fg: #111113; --track: #E5E5EA;
     }
     html[data-theme="dark"][data-accent="mono"] {
-      --bg: #0E0E10; --surface: #151518; --surface-hi: #1E1E22; --card: #19191D; --border: #2E2E35;
-      --fg: #EAEAEF; --muted: #A1A1AA; --primary: #EAEAEF; --on-primary: #141416;
-      --container: #2D2D33; --on-container: #F4F4F6; --live-bg: #27272D;
-      --live-sub: #D4D4D8; --live-btn-bg: #EAEAEF; --live-btn-fg: #141416;
-      --track: #0E0E10; --glow: rgba(220, 220, 230, 0.08);
+      --bg: #0D0D0F; --surface-low: #16161A; --surface-hi: #212126;
+      --fg: #ECECF0; --muted: #9898A2; --primary: #ECECF0; --on-primary: #141416;
+      --container: #2B2B32; --on-container: #F4F4F6; --live-bg: #26262C;
+      --live-sub: #D4D4D8; --live-wave: rgba(212, 212, 216, 0.78);
+      --live-btn-bg: #ECECF0; --live-btn-fg: #141416; --track: #0B0B0D;
     }
 
     * { box-sizing: border-box; }
@@ -151,489 +189,745 @@
     body {
       margin: 0;
       font-family: var(--sans);
-      background:
-        radial-gradient(900px 520px at 78% -8%, var(--glow), transparent 65%),
-        var(--bg);
+      background: var(--bg);
       color: var(--fg);
-      line-height: 1.55;
-      transition: background-color 0.22s ease, color 0.22s ease;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
     }
 
-    a { color: inherit; }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 80px; }
+    :focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 3px;
+    }
 
-    /* Top bar */
+    .skip-link {
+      position: absolute; left: -9999px; top: 8px; z-index: 100;
+      background: var(--primary); color: var(--on-primary);
+      padding: 10px 16px; border-radius: 999px; font-weight: 600; text-decoration: none;
+    }
+    .skip-link:focus { left: 16px; }
+
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px 96px; }
+
+    /* =====================================================================
+       Header — Quiet, borderless, WCAG touch targets
+       ===================================================================== */
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 16px; padding: 20px 0; flex-wrap: wrap;
+      gap: 16px; padding: 24px 0 20px; border-bottom: 1px solid var(--rule);
+      flex-wrap: wrap;
     }
     .brand {
       display: inline-flex; align-items: center; gap: 12px;
-      text-decoration: none; font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em;
+      text-decoration: none; color: var(--fg); font-weight: 650; font-size: 1.12rem;
+      letter-spacing: -0.025em;
     }
     .brand img {
-      width: 38px; height: 38px; border-radius: 10px;
-      border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      width: 36px; height: 36px; border-radius: 10px; display: block;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
     }
-    .controls {
-      display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      background: var(--surface); border: 1px solid var(--border);
-      padding: 6px 10px; border-radius: 999px;
+    .header-right {
+      display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap;
     }
-    .swatches { display: inline-flex; align-items: center; gap: 6px; }
+    .swatches { display: inline-flex; align-items: center; gap: 2px; }
     .swatch {
-      width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
-      cursor: pointer; padding: 0; transition: transform 0.14s ease;
+      width: 32px; height: 32px; border-radius: 50%; border: none;
+      background: transparent; cursor: pointer; padding: 0;
+      display: grid; place-items: center; position: relative;
     }
-    .swatch:hover { transform: scale(1.12); }
-    .swatch[aria-pressed="true"] {
-      border-color: var(--fg);
-      box-shadow: 0 0 0 2px var(--surface) inset;
+    .swatch::before {
+      content: ""; width: 18px; height: 18px; border-radius: 50%;
+      background: var(--sw); transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease);
     }
-    .swatch-mono { background: linear-gradient(135deg, #27272A 50%, #F4F4F5 50%); }
-    .divider-v { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
-    .theme-btn {
-      background: transparent; border: none; color: var(--fg); cursor: pointer;
-      font-size: 0.82rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    .swatch:hover::before { transform: scale(1.16); }
+    .swatch[aria-pressed="true"]::before {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+      transform: scale(1.06);
     }
-    .theme-btn:hover { background: var(--surface-hi); }
+    .swatch-mono::before { background: linear-gradient(135deg, #27272A 50%, #E4E4E7 50%); }
 
-    /* Hero split */
+    .header-sep { width: 1px; height: 20px; background: var(--rule); }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: none;
+      background: transparent; color: var(--fg); cursor: pointer;
+      display: grid; place-items: center; transition: background-color 0.15s var(--ease);
+    }
+    .icon-btn:hover { background: var(--surface-low); }
+    @media (max-width: 480px) {
+      .topbar { flex-wrap: nowrap; gap: 10px; padding: 18px 0 16px; }
+      .brand { font-size: 1.02rem; gap: 9px; }
+      .brand img { width: 32px; height: 32px; border-radius: 9px; }
+      .header-right { gap: 6px; }
+      .swatch { width: 26px; height: 32px; }
+      .swatch::before { width: 15px; height: 15px; }
+      .icon-btn { width: 34px; height: 34px; }
+    }
+
+    /* =====================================================================
+       Hero — Asymmetric editorial split (zero AI-slop glow or badge pill)
+       ===================================================================== */
     .hero {
-      display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-      gap: 44px; align-items: center; padding: 28px 0 48px;
+      display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      gap: 56px; align-items: center; padding: 52px 0 56px;
     }
-    @media (max-width: 860px) {
-      .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 12px; }
+    @media (max-width: 880px) {
+      .hero { grid-template-columns: 1fr; gap: 40px; padding: 32px 0 44px; }
     }
-    .badge {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 14px; border-radius: 999px;
-      background: var(--container); color: var(--on-container);
-      font-size: 0.8rem; font-weight: 650;
+    .kicker {
+      font-family: var(--mono); font-size: 0.8rem; font-weight: 500;
+      color: var(--primary); letter-spacing: 0.01em; margin: 0 0 16px;
     }
-    .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
     h1 {
-      font-size: clamp(2.25rem, 4.8vw, 3.3rem); line-height: 1.08;
-      letter-spacing: -0.035em; margin: 18px 0 16px;
+      font-size: clamp(2.45rem, 5vw, 3.6rem); font-weight: 640;
+      line-height: 1.05; letter-spacing: -0.04em; margin: 0 0 18px;
+      text-wrap: balance;
     }
-    .lead { color: var(--muted); font-size: 1.08rem; margin: 0 0 28px; max-width: 52ch; }
-    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .lead {
+      color: var(--muted); font-size: 1.08rem; margin: 0 0 30px;
+      max-width: 48ch; text-wrap: pretty;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 13px 22px; border-radius: 999px; font-weight: 650; font-size: 0.95rem;
-      text-decoration: none; border: 1px solid transparent; cursor: pointer;
-      transition: transform 0.14s ease, opacity 0.14s ease;
+      min-height: 46px; padding: 0 24px; border-radius: 999px;
+      font-family: var(--sans); font-weight: 620; font-size: 0.95rem;
+      text-decoration: none; border: none; cursor: pointer;
+      transition: transform 0.14s var(--ease), opacity 0.14s var(--ease), background-color 0.18s var(--ease);
     }
-    .btn:hover { transform: translateY(-1px); opacity: 0.93; }
+    .btn:active { transform: scale(0.98); }
     .btn-primary { background: var(--primary); color: var(--on-primary); }
-    .btn-ghost { background: var(--surface); color: var(--fg); border-color: var(--border); }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-tonal { background: var(--surface-low); color: var(--fg); }
+    .btn-tonal:hover { background: var(--surface-hi); }
 
-    .install-helper {
-      margin-top: 22px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-      padding: 12px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border);
-      max-width: 470px;
+    /* Quiet hairline QR & Obtainium strip (zero box-in-box nesting) */
+    .install-strip {
+      margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--rule);
+      display: flex; align-items: center; gap: 16px; max-width: 460px;
     }
-    .qr-box {
-      width: 68px; height: 68px; border-radius: 12px; background: #FFFFFF; padding: 5px;
-      flex-shrink: 0; border: 1px solid var(--border);
+    .qr-img {
+      width: 64px; height: 64px; border-radius: 10px; background: #FFFFFF;
+      padding: 4px; flex-shrink: 0; display: block;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10);
     }
-    .qr-box img { width: 100%; height: 100%; display: block; }
-    .install-text { font-size: 0.84rem; color: var(--muted); flex: 1; min-width: 190px; }
-    .install-text strong { color: var(--fg); display: block; font-size: 0.88rem; margin-bottom: 2px; }
-    .copy-pill {
-      margin-top: 6px; display: inline-flex; align-items: center; gap: 6px;
-      font-family: var(--mono); font-size: 0.76rem; padding: 4px 10px;
-      border-radius: 8px; border: 1px solid var(--border); background: var(--card);
-      color: var(--fg); cursor: pointer;
+    .install-meta { font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
+    .install-meta strong { color: var(--fg); font-weight: 620; display: block; margin-bottom: 2px; }
+    .install-links {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 6px;
     }
-    .copy-pill:hover { border-color: var(--primary); }
+    .text-action {
+      background: none; border: none; padding: 0; color: var(--primary);
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 500;
+      cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+    }
+    .text-action:hover { opacity: 0.8; }
 
-    /* Interactive Live Playground */
-    .playground { display: flex; flex-direction: column; gap: 14px; }
+    /* =====================================================================
+       Interactive Playground — Faithful Timelog M3E Surfaces
+       ===================================================================== */
+    .playground { display: flex; flex-direction: column; gap: 16px; }
+
     .live-card {
       background: var(--live-bg); color: var(--live-fg);
-      border-radius: 26px; padding: 20px 22px 16px;
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.16);
-      position: relative; overflow: hidden;
+      border-radius: 28px; padding: 20px 22px 16px;
+      box-shadow: var(--shadow-card); position: relative; overflow: hidden;
+      transition: background-color 0.22s var(--ease);
     }
     .live-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .live-left { display: flex; align-items: center; gap: 14px; }
-    .live-badge {
-      width: 44px; height: 44px; border-radius: 15px;
-      background: rgba(0, 0, 0, 0.22); display: grid; place-items: center;
-      font-size: 1.15rem; flex-shrink: 0;
+    .live-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .cookie-badge {
+      width: 46px; height: 46px; flex-shrink: 0; position: relative;
+      display: grid; place-items: center;
     }
-    .live-title { font-weight: 700; font-size: 1.05rem; line-height: 1.25; }
-    .live-time { font-family: var(--mono); font-size: 0.88rem; color: var(--live-sub); margin-top: 2px; }
+    .cookie-badge svg.shape { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--live-badge); }
+    .cookie-badge svg.ico { position: relative; width: 22px; height: 22px; color: var(--live-fg); }
+    .live-title { font-weight: 640; font-size: 1.04rem; line-height: 1.25; }
+    .live-time {
+      font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 0.86rem; color: var(--live-sub); margin-top: 2px;
+    }
+    .live-note { font-size: 0.82rem; color: var(--live-sub); opacity: 0.84; margin-top: 2px; }
     .live-stop {
-      border: none; border-radius: 999px; padding: 9px 18px;
+      border: none; border-radius: 999px; min-height: 40px; padding: 0 18px;
       background: var(--live-btn-bg); color: var(--live-btn-fg);
-      font-weight: 700; font-size: 0.88rem; cursor: pointer; flex-shrink: 0;
-      transition: transform 0.12s ease;
+      font-family: var(--sans); font-weight: 650; font-size: 0.88rem;
+      cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; gap: 7px;
+      transition: transform 0.12s var(--ease);
     }
     .live-stop:active { transform: scale(0.96); }
-    .wave-wrap { margin-top: 14px; height: 22px; overflow: hidden; opacity: 0.88; }
-    .wave-svg { width: 200%; height: 22px; display: block; animation: waveSlide 4.2s linear infinite; }
+    .wave-wrap { margin-top: 16px; height: 20px; overflow: hidden; color: var(--live-wave); }
+    .wave-svg { width: 200%; height: 20px; display: block; animation: waveSlide 4.4s linear infinite; }
     .live-card.paused .wave-svg { animation-play-state: paused; opacity: 0.35; }
     @keyframes waveSlide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
     @media (prefers-reduced-motion: reduce) { .wave-svg { animation: none; } }
 
     .daybar-card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 26px; padding: 20px 22px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+      background: var(--surface-low);
+      border-radius: 28px; padding: 22px 24px 20px;
+      transition: background-color 0.22s var(--ease);
     }
-    .daybar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-    .daybar-eyebrow { font-size: 0.78rem; font-weight: 700; color: var(--primary); }
-    .daybar-total { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.03em; margin: 2px 0 0; }
-    .daybar-meta { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+    .daybar-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+    .daybar-label { font-size: 0.82rem; font-weight: 620; color: var(--primary); }
+    .daybar-total {
+      font-size: 1.85rem; font-weight: 680; letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 2px;
+    }
+    .daybar-meta {
+      font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 0.8rem; color: var(--muted);
+    }
+
+    /* Borderless live scrub readout — zero card-inside-card */
     .callout {
-      margin: 12px 0 10px; padding: 10px 14px; border-radius: 14px;
-      background: var(--surface); border: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      min-height: 52px;
+      margin: 14px 0 14px; padding: 12px 0;
+      border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
-    .callout-left { display: flex; align-items: center; gap: 10px; }
+    .callout-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .callout-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-    .callout-title { font-weight: 650; font-size: 0.92rem; line-height: 1.2; }
-    .callout-time { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-    .callout-tag {
-      font-size: 0.74rem; font-weight: 650; padding: 3px 10px; border-radius: 999px;
-      background: var(--container); color: var(--on-container);
+    .callout-title { font-weight: 620; font-size: 0.94rem; line-height: 1.25; }
+    .callout-time {
+      font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 0.78rem; color: var(--muted); margin-top: 2px;
     }
+    .callout-tag {
+      font-size: 0.74rem; font-weight: 620; padding: 4px 11px; border-radius: 999px;
+      background: var(--container); color: var(--on-container); flex-shrink: 0;
+    }
+
     .bar-track {
-      position: relative; height: 40px; border-radius: 12px; background: var(--track);
+      position: relative; height: 42px; border-radius: 12px; background: var(--track);
       cursor: ew-resize; user-select: none; touch-action: none; overflow: hidden;
     }
     .bar-tick {
-      position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); opacity: 0.6;
+      position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule);
       pointer-events: none;
     }
     .bar-seg {
       position: absolute; top: 6px; bottom: 6px; border-radius: 6px;
-      transition: opacity 0.14s ease, box-shadow 0.14s ease; cursor: pointer;
+      transition: opacity 0.14s var(--ease), box-shadow 0.14s var(--ease);
     }
     .bar-dot {
       position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%;
-      transform: translate(-50%, -50%); transition: opacity 0.14s ease, transform 0.14s ease;
-      cursor: pointer;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.14s var(--ease), transform 0.14s var(--ease);
     }
     .bar-track.has-active .bar-seg,
-    .bar-track.has-active .bar-dot { opacity: 0.36; }
+    .bar-track.has-active .bar-dot { opacity: 0.34; }
     .bar-track.has-active .bar-seg.active { opacity: 1; box-shadow: 0 0 0 2px var(--fg); }
-    .bar-track.has-active .bar-dot.active { opacity: 1; transform: translate(-50%, -50%) scale(1.3); box-shadow: 0 0 0 2px var(--fg); }
+    .bar-track.has-active .bar-dot.active {
+      opacity: 1; transform: translate(-50%, -50%) scale(1.28); box-shadow: 0 0 0 2px var(--fg);
+    }
     .bar-needle {
       position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg);
-      pointer-events: none; opacity: 0; transition: opacity 0.12s ease;
+      pointer-events: none; opacity: 0.92;
     }
-    .bar-track.has-active .bar-needle { opacity: 0.9; }
     .ruler {
-      display: flex; justify-content: space-between; margin-top: 6px;
-      font-family: var(--mono); font-size: 0.74rem; color: var(--muted);
+      display: flex; justify-content: space-between; margin-top: 7px;
+      font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 0.75rem; color: var(--muted);
     }
-    .hint { font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+    .scrub-hint {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      margin-top: 10px; font-size: 0.78rem; color: var(--muted);
+    }
+    .scrub-clock { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--primary); }
 
-    /* Trust stats */
-    .stats {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
-      margin: 8px 0 44px;
+    /* =====================================================================
+       Swiss Hairline Spec Ledger (replaces 4 generic SaaS metric cards)
+       ===================================================================== */
+    .ledger {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px; padding: 24px 0;
+      border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
     }
-    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
-    .stat {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 18px; padding: 16px 18px;
+    @media (max-width: 720px) {
+      .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
     }
-    .stat strong { display: block; font-size: 1.25rem; letter-spacing: -0.02em; }
-    .stat span { font-size: 0.84rem; color: var(--muted); }
+    .ledger-item dt {
+      font-family: var(--mono); font-variant-numeric: tabular-nums;
+      font-size: 1.25rem; font-weight: 640; letter-spacing: -0.02em; color: var(--fg);
+    }
+    .ledger-item dd { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
 
-    /* Real screenshots grid */
-    .section-head { margin: 54px 0 22px; }
-    .section-head h2 { font-size: clamp(1.5rem, 3vw, 2.05rem); letter-spacing: -0.028em; margin: 0 0 6px; }
-    .section-head p { color: var(--muted); margin: 0; max-width: 60ch; }
+    /* =====================================================================
+       Screenshots — Frameless real captures + native <dialog> lightbox
+       ===================================================================== */
+    .section { padding-top: 76px; }
+    .section-head { margin-bottom: 32px; }
+    .section-head h2 {
+      font-size: clamp(1.6rem, 3.2vw, 2.2rem); font-weight: 630;
+      letter-spacing: -0.03em; margin: 0 0 8px; text-wrap: balance;
+    }
+    .section-head p { color: var(--muted); margin: 0; max-width: 56ch; font-size: 1rem; }
 
     .shots-grid {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 36px 28px;
     }
-    @media (max-width: 780px) { .shots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } }
-    @media (max-width: 480px) { .shots-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) { .shots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 18px; } }
+    @media (max-width: 480px) { .shots-grid { grid-template-columns: 1fr; max-width: 340px; margin: 0 auto; } }
 
-    .shot-card {
-      margin: 0; background: var(--surface); border: 1px solid var(--border);
-      border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
-      transition: transform 0.16s ease, border-color 0.16s ease;
+    .shot { margin: 0; }
+    .shot-trigger {
+      display: block; width: 100%; padding: 0; border: none; background: transparent;
+      cursor: zoom-in; border-radius: 22px; overflow: hidden;
+      box-shadow: var(--shadow-shot);
+      transition: transform 0.2s var(--ease);
     }
-    .shot-card:hover { transform: translateY(-2px); border-color: var(--primary); }
-    .shot-card a { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
-    .shot-card img { width: 100%; height: auto; display: block; }
-    .shot-card figcaption { padding: 0 4px 2px; font-size: 0.88rem; }
-    .shot-card figcaption strong { display: block; color: var(--fg); font-size: 0.92rem; }
-    .shot-card figcaption span { color: var(--muted); font-size: 0.82rem; }
+    .shot-trigger:hover { transform: translateY(-4px); }
+    @media (prefers-reduced-motion: reduce) { .shot-trigger:hover { transform: none; } }
+    .shot-trigger img { width: 100%; height: auto; display: block; }
+    .shot figcaption { margin-top: 14px; }
+    .shot figcaption strong { display: block; font-size: 0.96rem; font-weight: 620; color: var(--fg); }
+    .shot figcaption span { font-size: 0.85rem; color: var(--muted); }
 
-    /* Motion spotlight + bento */
-    .spotlight {
-      margin-top: 56px; display: grid;
-      grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: center;
+    /* Native Lightbox */
+    dialog.lightbox {
+      border: none; padding: 0; background: transparent;
+      max-width: min(92vw, 480px); max-height: 92vh; overflow: visible;
+      color: #F4F6FA;
     }
-    @media (max-width: 820px) { .spotlight { grid-template-columns: 1fr; } }
-    .demo-frame {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 26px; padding: 12px; text-align: center;
+    dialog.lightbox::backdrop {
+      background: rgba(10, 12, 18, 0.82); backdrop-filter: blur(8px);
     }
-    .demo-frame img {
-      width: 100%; max-width: 264px; border-radius: 16px;
-      border: 1px solid var(--border); display: block; margin: 0 auto;
+    .lb-shell { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .lb-img {
+      max-height: 78vh; width: auto; max-width: 100%; border-radius: 22px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55); display: block;
     }
-    .demo-caption { font-size: 0.8rem; color: var(--muted); margin-top: 10px; }
+    .lb-bar {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .lb-cap { font-size: 0.9rem; color: #E2E6F0; }
+    .lb-actions { display: inline-flex; gap: 6px; }
+    .lb-btn {
+      width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08); color: #FFFFFF; cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .lb-btn:hover { background: rgba(255,255,255,0.18); }
 
-    .bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    @media (max-width: 600px) { .bento { grid-template-columns: 1fr; } }
-    .bento-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 20px; padding: 20px;
+    /* =====================================================================
+       Editorial Feature Index + Live Scrub Capture (replaces AI-slop bento)
+       ===================================================================== */
+    .features-layout {
+      display: grid; grid-template-columns: 300px minmax(0, 1fr);
+      gap: 56px; align-items: start;
     }
-    .bento-card.wide { grid-column: span 2; }
-    @media (max-width: 600px) { .bento-card.wide { grid-column: span 1; } }
-    .bento-eyebrow {
-      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
-      color: var(--primary); margin-bottom: 6px;
-    }
-    .bento-card h3 { margin: 0 0 6px; font-size: 1.04rem; letter-spacing: -0.015em; }
-    .bento-card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+    @media (max-width: 860px) { .features-layout { grid-template-columns: 1fr; gap: 36px; } }
 
+    .demo-col { position: sticky; top: 32px; }
+    @media (max-width: 860px) { .demo-col { position: static; max-width: 280px; margin: 0 auto; } }
+    .demo-col img {
+      width: 100%; border-radius: 22px; display: block; box-shadow: var(--shadow-shot);
+    }
+    .demo-cap {
+      margin-top: 12px; font-size: 0.82rem; color: var(--muted); text-align: center;
+    }
+
+    .feature-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+    .feature-row {
+      display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 16px;
+      padding: 22px 0; border-bottom: 1px solid var(--rule); align-items: start;
+    }
+    .feature-ico {
+      width: 24px; height: 24px; color: var(--primary); margin-top: 2px;
+    }
+    .feature-row h3 {
+      margin: 0 0 4px; font-size: 1.06rem; font-weight: 620; letter-spacing: -0.015em;
+    }
+    .feature-row p { margin: 0; font-size: 0.94rem; color: var(--muted); max-width: 56ch; }
+
+    /* =====================================================================
+       Permissions Transparency Ledger
+       ===================================================================== */
+    .perm-table {
+      width: 100%; border-collapse: collapse; font-size: 0.92rem;
+    }
+    .perm-table th, .perm-table td {
+      text-align: left; padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+    }
+    .perm-table th {
+      font-family: var(--mono); font-size: 0.76rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    }
+    .perm-table td code {
+      font-family: var(--mono); font-size: 0.82rem; color: var(--fg);
+    }
+    .perm-never {
+      font-family: var(--mono); font-size: 0.78rem; font-weight: 600;
+      color: var(--primary); white-space: nowrap;
+    }
+    .perm-opt { font-size: 0.84rem; color: var(--muted); white-space: nowrap; }
+    @media (max-width: 640px) {
+      .perm-table th:nth-child(2), .perm-table td:nth-child(2) { display: none; }
+    }
+
+    /* Footer */
     footer {
-      margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-      font-size: 0.88rem; color: var(--muted);
+      margin-top: 84px; padding-top: 24px; border-top: 1px solid var(--rule);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
+      font-size: 0.86rem; color: var(--muted);
     }
-    footer a { color: var(--fg); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-    code { font-family: var(--mono); font-size: 0.86em; }
+    footer code { font-family: var(--mono); font-size: 0.82rem; color: var(--fg); }
+    .foot-links { display: inline-flex; flex-wrap: wrap; gap: 18px; }
+    .foot-links a { color: var(--fg); text-decoration: none; font-weight: 500; }
+    .foot-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
   <div class="wrap">
     <header class="topbar">
       <a class="brand" href="#">
-        <img src="assets/icon-512.png" alt="Timelog icon" />
+        <img src="assets/icon-512.png" alt="" width="36" height="36" />
         <span>Timelog</span>
       </a>
-      <div class="controls" role="group" aria-label="Try Timelog themes">
+
+      <div class="header-right">
         <div class="swatches" role="group" aria-label="Accent color">
-          <button class="swatch" data-set-accent="blue" aria-label="Blue accent" aria-pressed="true" style="background:#335CA8"></button>
-          <button class="swatch" data-set-accent="purple" aria-label="Purple accent" aria-pressed="false" style="background:#6750A4"></button>
-          <button class="swatch" data-set-accent="forest" aria-label="Forest accent" aria-pressed="false" style="background:#2D6A4F"></button>
-          <button class="swatch" data-set-accent="crimson" aria-label="Crimson accent" aria-pressed="false" style="background:#B83227"></button>
-          <button class="swatch" data-set-accent="amber" aria-label="Amber accent" aria-pressed="false" style="background:#9A5B13"></button>
+          <button class="swatch" data-set-accent="blue" aria-label="Blue accent" aria-pressed="true" style="--sw:#335CA8"></button>
+          <button class="swatch" data-set-accent="purple" aria-label="Purple accent" aria-pressed="false" style="--sw:#6750A4"></button>
+          <button class="swatch" data-set-accent="forest" aria-label="Forest accent" aria-pressed="false" style="--sw:#2D6A4F"></button>
+          <button class="swatch" data-set-accent="crimson" aria-label="Crimson accent" aria-pressed="false" style="--sw:#B83227"></button>
+          <button class="swatch" data-set-accent="amber" aria-label="Amber accent" aria-pressed="false" style="--sw:#9A5B13"></button>
           <button class="swatch swatch-mono" data-set-accent="mono" aria-label="Mono accent" aria-pressed="false"></button>
         </div>
-        <span class="divider-v" aria-hidden="true"></span>
-        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle dark mode">Dark</button>
+        <span class="header-sep" aria-hidden="true"></span>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch color theme">
+          <svg id="themeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+        </button>
       </div>
     </header>
 
-    <section class="hero">
-      <div>
-        <span class="badge"><span class="badge-dot"></span> v1.0.0 · 100% Offline · Zero Internet Permission</span>
-        <h1>Log timed Sessions and quick Moments.</h1>
-        <p class="lead">
-          Track work, study, and workouts from start to finish, or save single timestamps like <em>"Reached home"</em> or <em>"Took vitamins"</em>. Native Android 10+, open source, and stored strictly on your phone.
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/zlobonski/timelog/releases/latest">Download v1.0.0 APK</a>
-          <a class="btn btn-ghost" href="https://github.com/zlobonski/timelog">Source on GitHub</a>
-        </div>
+    <main id="main">
+      <section class="hero">
+        <div>
+          <p class="kicker">v1.0.0 · Android 10+ · Offline</p>
+          <h1>Log timed Sessions and quick Moments.</h1>
+          <p class="lead">
+            Time work, study, and workouts from start to finish, or save single timestamps like "Reached home" or "Took vitamins". Open source, local-only, and built natively in Jetpack Compose.
+          </p>
 
-        <div class="install-helper">
-          <div class="qr-box">
-            <img src="assets/qr-download.svg" alt="QR code to download Timelog v1.0.0 APK on Android" />
+          <div class="cta-row">
+            <a class="btn btn-primary" href="https://github.com/zlobonski/timelog/releases/latest">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Download APK (5.8 MB)
+            </a>
+            <a class="btn btn-tonal" href="https://github.com/zlobonski/timelog">Source on GitHub</a>
           </div>
-          <div class="install-text">
-            <strong>Install on Android or track via Obtainium</strong>
-            Scan on your phone for <code>Timelog-v1.0.0-release.apk</code>, or copy the repo URL into <a href="https://obtainium.imranr.dev/" style="text-decoration:underline">Obtainium</a> for auto-updates.
-            <div>
-              <button class="copy-pill" id="copyObtainium" type="button">Copy Obtainium URL</button>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      <!-- Interactive Live Playground -->
-      <div class="playground" aria-label="Interactive Timelog preview">
-        <div class="live-card" id="liveCard">
-          <div class="live-top">
-            <div class="live-left">
-              <div class="live-badge" aria-hidden="true">⏱</div>
-              <div>
-                <div class="live-title">Deep work</div>
-                <div class="live-time" id="liveClock">22:13 · 0:30:13</div>
+          <div class="install-strip">
+            <img class="qr-img" src="assets/qr-download.svg" alt="QR code to download Timelog v1.0.0 APK" width="64" height="64" />
+            <div class="install-meta">
+              <strong>Install on Android or track via Obtainium</strong>
+              Scan on your phone for <code>Timelog-v1.0.0-release.apk</code>, or add the repo to Obtainium for automatic updates.
+              <div class="install-links">
+                <button class="text-action" id="copyObtainium" type="button">Copy Obtainium URL</button>
+                <a class="text-action" href="https://obtainium.imranr.dev/" rel="noopener">Get Obtainium</a>
               </div>
             </div>
-            <button class="live-stop" id="liveToggle" type="button">■ Stop</button>
-          </div>
-          <div class="wave-wrap" aria-hidden="true">
-            <svg class="wave-svg" viewBox="0 0 800 22" preserveAspectRatio="none">
-              <path d="M0,11 Q25,2 50,11 T100,11 T150,11 T200,11 T250,11 T300,11 T350,11 T400,11 T450,11 T500,11 T550,11 T600,11 T650,11 T700,11 T750,11 T800,11" fill="none" stroke="rgba(216,226,255,0.85)" stroke-width="3.2" stroke-linecap="round"/>
-            </svg>
           </div>
         </div>
 
-        <div class="daybar-card">
-          <div class="daybar-head">
-            <div>
-              <div class="daybar-eyebrow">Interactive 24-hour day bar</div>
-              <div class="daybar-total">7h 11m</div>
-            </div>
-            <div class="daybar-meta">6 sessions · 3 moments</div>
-          </div>
-
-          <div class="callout" id="scrubCallout">
-            <div class="callout-left">
-              <span class="callout-dot" id="calloutDot" style="background:#64B5F6"></span>
-              <div>
-                <div class="callout-title" id="calloutTitle">Deep work</div>
-                <div class="callout-time" id="calloutTime">09:15 → 11:30 · 2h 15m</div>
+        <!-- Interactive Timelog Preview -->
+        <div class="playground" aria-label="Interactive Timelog preview">
+          <div class="live-card" id="liveCard">
+            <div class="live-top">
+              <div class="live-left">
+                <div class="cookie-badge" aria-hidden="true">
+                  <svg class="shape" viewBox="0 0 48 48"><path transform="translate(0,2.5)" d="M24 2c2.8 0 4.8 2.4 7.5 3.1 2.7.7 5.6-.7 7.6 1.2 2 2 .5 4.9 1.2 7.6.7 2.7 3.1 4.7 3.1 7.5s-2.4 4.8-3.1 7.5c-.7 2.7.7 5.6-1.2 7.6-2 2-4.9.5-7.6 1.2-2.7.7-4.7 3.1-7.5 3.1s-4.8-2.4-7.5-3.1c-2.7-.7-5.6.7-7.6-1.2-2-2-.5-4.9-1.2-7.6C7 26.2 4.6 24.2 4.6 21.4s2.4-4.8 3.1-7.5c.7-2.7-.7-5.6 1.2-7.6 2-2 4.9-.5 7.6-1.2C19.2 4.4 21.2 2 24 2z"/></svg>
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/><path d="M19.5 5.5l-1.5 1.5"/></svg>
+                </div>
+                <div>
+                  <div class="live-title">Deep work</div>
+                  <div class="live-time" id="liveClock">22:13 · 0:30:13</div>
+                  <div class="live-note">Shipping v1.0 release</div>
+                </div>
               </div>
+              <button class="live-stop" id="liveToggle" type="button" aria-label="Pause live timer preview">
+                <svg id="liveBtnIco" width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/></svg>
+                <span id="liveBtnTxt">Stop</span>
+              </button>
             </div>
-            <span class="callout-tag" id="calloutTag">Work</span>
+            <div class="wave-wrap" aria-hidden="true">
+              <svg class="wave-svg" viewBox="0 0 800 20" preserveAspectRatio="none">
+                <path d="M0,10 Q25,2 50,10 T100,10 T150,10 T200,10 T250,10 T300,10 T350,10 T400,10 T450,10 T500,10 T550,10 T600,10 T650,10 T700,10 T750,10 T800,10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+            </div>
           </div>
 
-          <div class="bar-track has-active" id="dayBar" role="slider" aria-label="Scrub 24-hour timeline" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="620" tabindex="0">
-            <div class="bar-tick" style="left:25%"></div>
-            <div class="bar-tick" style="left:50%"></div>
-            <div class="bar-tick" style="left:75%"></div>
-            <div class="bar-needle" id="barNeedle" style="left:43.2%"></div>
+          <div class="daybar-card">
+            <div class="daybar-head">
+              <div>
+                <div class="daybar-label">24-hour day bar</div>
+                <div class="daybar-total">7h 11m</div>
+              </div>
+              <div class="daybar-meta">6 sessions · 3 moments</div>
+            </div>
+
+            <div class="callout" id="scrubCallout" aria-live="polite">
+              <div class="callout-left">
+                <span class="callout-dot" id="calloutDot" style="background:#64B5F6"></span>
+                <div>
+                  <div class="callout-title" id="calloutTitle">Deep work</div>
+                  <div class="callout-time" id="calloutTime">09:15 → 11:30 · 2h 15m</div>
+                </div>
+              </div>
+              <span class="callout-tag" id="calloutTag">Work</span>
+            </div>
+
+            <div class="bar-track has-active" id="dayBar" role="slider" aria-label="Scrub across 24-hour day bar" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="622" tabindex="0">
+              <div class="bar-tick" style="left:25%"></div>
+              <div class="bar-tick" style="left:50%"></div>
+              <div class="bar-tick" style="left:75%"></div>
+              <div class="bar-needle" id="barNeedle" style="left:43.2%"></div>
+            </div>
+            <div class="ruler"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+            <div class="scrub-hint">
+              <span>Hover, drag, or use arrow keys to inspect</span>
+              <span class="scrub-clock" id="scrubClock">10:22</span>
+            </div>
           </div>
-          <div class="ruler"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-          <div class="hint">Try hovering, clicking, or dragging the bar — and switch accents in the top bar.</div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="stats" aria-label="Key specifications">
-      <div class="stat"><strong>5.8 MB</strong><span>R8-optimized signed APK</span></div>
-      <div class="stat"><strong>Zero</strong><span>Network permissions declared</span></div>
-      <div class="stat"><strong>Android 10+</strong><span>Native Jetpack Compose &amp; M3E</span></div>
-      <div class="stat"><strong>Apache 2.0</strong><span>Open source, CSV import &amp; export</span></div>
-    </section>
+      <dl class="ledger" aria-label="Technical summary">
+        <div class="ledger-item"><dt>5.8 MB</dt><dd>Signed, R8-optimized APK</dd></div>
+        <div class="ledger-item"><dt>0 network</dt><dd>No INTERNET permission</dd></div>
+        <div class="ledger-item"><dt>Android 10+</dt><dd>Native Jetpack Compose</dd></div>
+        <div class="ledger-item"><dt>Apache 2.0</dt><dd>Open source · CSV export &amp; import</dd></div>
+      </dl>
 
-    <section>
-      <div class="section-head">
-        <h2>Screenshots</h2>
-        <p>Sessions, Moments, My Day, live status-bar timer, and Light &amp; Dark themes.</p>
-      </div>
-      <div class="shots-grid">
-        <figure class="shot-card">
-          <a href="assets/screenshots/01-timeline-dark.png" target="_blank" rel="noopener">
-            <img src="assets/screenshots/01-timeline-dark.png" alt="Live timer and dark timeline" loading="lazy" />
-          </a>
-          <figcaption><strong>Live timer &amp; timeline</strong><span>Flowing wave card with 1-tap Stop</span></figcaption>
-        </figure>
-        <figure class="shot-card">
-          <a href="assets/screenshots/02-new-log.png" target="_blank" rel="noopener">
-            <img src="assets/screenshots/02-new-log.png" alt="New log sheet with tags and presets" loading="lazy" />
-          </a>
-          <figcaption><strong>New log &amp; presets</strong><span>Tags, -30m start &amp; 15m–2h durations</span></figcaption>
-        </figure>
-        <figure class="shot-card">
-          <a href="assets/screenshots/03-my-day.png" target="_blank" rel="noopener">
-            <img src="assets/screenshots/03-my-day.png" alt="Interactive 24-hour My Day scrubber" loading="lazy" />
-          </a>
-          <figcaption><strong>My Day 24h scrub</strong><span>Touch-to-inspect bar &amp; gap backfill</span></figcaption>
-        </figure>
-        <figure class="shot-card">
-          <a href="assets/screenshots/04-notification.png" target="_blank" rel="noopener">
-            <img src="assets/screenshots/04-notification.png" alt="Live status-bar timer notification" loading="lazy" />
-          </a>
-          <figcaption><strong>Live status-bar timer</strong><span>Accent-themed Stop &amp; Delete controls</span></figcaption>
-        </figure>
-        <figure class="shot-card">
-          <a href="assets/screenshots/05-timeline-light.png" target="_blank" rel="noopener">
-            <img src="assets/screenshots/05-timeline-light.png" alt="Light theme timeline" loading="lazy" />
-          </a>
-          <figcaption><strong>Light theme</strong><span>Clean tonal cards in Light or Dark</span></figcaption>
-        </figure>
-        <figure class="shot-card">
-          <a href="assets/screenshots/06-settings.png" target="_blank" rel="noopener">
-            <img src="assets/screenshots/06-settings.png" alt="Settings with 6 accents, Places, and CSV" loading="lazy" />
-          </a>
-          <figcaption><strong>Settings &amp; 6 accents</strong><span>Saved Places, CSV export &amp; import</span></figcaption>
-        </figure>
-      </div>
-    </section>
+      <section class="section" aria-labelledby="shots-heading">
+        <div class="section-head">
+          <h2 id="shots-heading">Screenshots</h2>
+          <p>Sessions, Moments, My Day, live status-bar timer, and Light &amp; Dark themes.</p>
+        </div>
 
-    <section class="spotlight">
-      <div class="demo-frame">
-        <img src="assets/demo-myday.webp" alt="Animated walkthrough of Timelog's interactive 24-hour My Day scrubber on Android" loading="lazy" />
-        <div class="demo-caption">Scrubbing across the 24-hour My Day bar</div>
-      </div>
+        <div class="shots-grid" id="shotsGrid">
+          <figure class="shot">
+            <button class="shot-trigger" type="button" data-shot="0" aria-label="Inspect Live timer and timeline screenshot">
+              <img src="assets/screenshots/01-timeline-dark.png" alt="Timelog live timer and dark timeline" width="720" height="1600" loading="lazy" />
+            </button>
+            <figcaption><strong>Live timer &amp; timeline</strong><span>Flowing wave card with 1-tap Stop</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <button class="shot-trigger" type="button" data-shot="1" aria-label="Inspect New log and presets screenshot">
+              <img src="assets/screenshots/02-new-log.png" alt="New log sheet with tags and duration presets" width="720" height="1600" loading="lazy" />
+            </button>
+            <figcaption><strong>New log &amp; presets</strong><span>Tags, -30m start &amp; 15m–2h durations</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <button class="shot-trigger" type="button" data-shot="2" aria-label="Inspect My Day 24-hour scrubber screenshot">
+              <img src="assets/screenshots/03-my-day.png" alt="Interactive 24-hour My Day scrubber" width="720" height="1600" loading="lazy" />
+            </button>
+            <figcaption><strong>My Day 24h scrub</strong><span>Touch-to-inspect bar &amp; gap backfill</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <button class="shot-trigger" type="button" data-shot="3" aria-label="Inspect Live status-bar timer notification screenshot">
+              <img src="assets/screenshots/04-notification.png" alt="Live status-bar timer notification" width="720" height="1600" loading="lazy" />
+            </button>
+            <figcaption><strong>Live status-bar timer</strong><span>Accent-themed Stop &amp; Delete controls</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <button class="shot-trigger" type="button" data-shot="4" aria-label="Inspect Light theme timeline screenshot">
+              <img src="assets/screenshots/05-timeline-light.png" alt="Light theme timeline" width="720" height="1600" loading="lazy" />
+            </button>
+            <figcaption><strong>Light theme</strong><span>Clean tonal cards in Light or Dark</span></figcaption>
+          </figure>
+          <figure class="shot">
+            <button class="shot-trigger" type="button" data-shot="5" aria-label="Inspect Settings and 6 accents screenshot">
+              <img src="assets/screenshots/06-settings.png" alt="Settings with 6 accents, Saved Places, and CSV" width="720" height="1600" loading="lazy" />
+            </button>
+            <figcaption><strong>Settings &amp; 6 accents</strong><span>Saved Places, CSV export &amp; import</span></figcaption>
+          </figure>
+        </div>
+      </section>
 
-      <div class="bento">
-        <div class="bento-card wide">
-          <div class="bento-eyebrow">Status bar &amp; zero battery drain</div>
-          <h3>Live timer right in your notification shade</h3>
-          <p>Live timers only save the start timestamp—no background foreground service draining battery. An accent-themed silent notification shows the live duration with 1-tap <strong>Stop</strong>, <strong>Delete</strong>, and grouped <strong>Stop all</strong>.</p>
+      <section class="section" aria-labelledby="features-heading">
+        <div class="section-head">
+          <h2 id="features-heading">Built to stay out of your way</h2>
+          <p>Fast two-second logging, calm visuals, and full ownership of your local history.</p>
         </div>
-        <div class="bento-card">
-          <div class="bento-eyebrow">Gestures</div>
-          <h3>Tap, slide, swipe</h3>
-          <p>Tap <code>+</code> to log right away, or press-and-slide left for a Session or right for a Moment. Swipe any card right to repeat/restart, or left to delete with Undo.</p>
+
+        <div class="features-layout">
+          <div class="demo-col">
+            <img src="assets/demo-myday.webp" alt="Scrubbing across the 24-hour My Day bar" width="432" height="960" loading="lazy" />
+            <div class="demo-cap">Scrubbing across the 24-hour My Day bar</div>
+          </div>
+
+          <ul class="feature-list">
+            <li class="feature-row">
+              <svg class="feature-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg>
+              <div>
+                <h3>Live timers without battery drain</h3>
+                <p>Active Sessions store only the start timestamp—there is no background service polling or draining battery. Backdate past blocks in seconds with <code>-5m</code> to <code>-30m</code> starts and <code>15m</code>–<code>2h</code> duration presets.</p>
+              </div>
+            </li>
+            <li class="feature-row">
+              <svg class="feature-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <div>
+                <h3>Status-bar timer controls</h3>
+                <p>A silent, accent-tinted notification tracks your live Session duration right in the shade with 1-tap <strong>Stop</strong>, <strong>Delete</strong>, and grouped <strong>Stop all</strong> when running multiple timers.</p>
+              </div>
+            </li>
+            <li class="feature-row">
+              <svg class="feature-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              <div>
+                <h3>Tap, slide, and swipe gestures</h3>
+                <p>Tap <code>+</code> to open the log sheet, or press-and-slide left for a Session or right for a Moment. Swipe right on any card to repeat or restart it; swipe left to delete with Undo.</p>
+              </div>
+            </li>
+            <li class="feature-row">
+              <svg class="feature-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <div>
+                <h3>My Day, gap backfill &amp; peak hours</h3>
+                <p>Scrub across a color-coded 24-hour bar, backfill unlogged gaps in one tap, and track 7-day pace, peak focus windows, tag totals, usual Moment times, and a 4-week heatmap.</p>
+              </div>
+            </li>
+            <li class="feature-row">
+              <svg class="feature-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              <div>
+                <h3>Home Widget, Quick Tile &amp; Saved Places</h3>
+                <p>Start, stop, or repeat your latest Moment from your home screen or quick settings shade, or enable local geofence arrival/departure prompts with automatic tagging.</p>
+              </div>
+            </li>
+            <li class="feature-row">
+              <svg class="feature-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+              <div>
+                <h3>Local SQLite &amp; portable CSV</h3>
+                <p>Every entry stays inside private on-device storage with zero accounts, ads, or analytics. Export or import clean RFC-4180 CSV files whenever you switch phones.</p>
+              </div>
+            </li>
+          </ul>
         </div>
-        <div class="bento-card">
-          <div class="bento-eyebrow">My Day &amp; Insights</div>
-          <h3>Spot gaps &amp; peak hours</h3>
-          <p>Inspect any block on the 24h bar, backfill unlogged gaps in one tap, view your 7-day pace &amp; peak focus window, and track consistency on a 4-week heatmap.</p>
+      </section>
+
+      <section class="section" aria-labelledby="perm-heading">
+        <div class="section-head">
+          <h2 id="perm-heading">Permissions</h2>
+          <p>Auditable in <code>AndroidManifest.xml</code>. Nothing leaves your device.</p>
         </div>
-        <div class="bento-card">
-          <div class="bento-eyebrow">Home Screen &amp; Places</div>
-          <h3>Log before opening the app</h3>
-          <p>Use the Home Screen Widget, Android Quick Settings Tile, or optional local on-device geofence reminders with automatic tagging.</p>
-        </div>
-        <div class="bento-card">
-          <div class="bento-eyebrow">Offline &amp; Portable</div>
-          <h3>Your database, forever</h3>
-          <p>Zero <code>INTERNET</code> permission, zero telemetry, zero cloud lock-in. Export or import clean RFC-4180 CSV files whenever you want.</p>
-        </div>
-      </div>
-    </section>
+
+        <table class="perm-table">
+          <thead>
+            <tr>
+              <th>Permission</th>
+              <th>Status</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>INTERNET</code> / <code>ACCESS_NETWORK_STATE</code></td>
+              <td><span class="perm-never">Never requested</span></td>
+              <td>Timelog is 100% offline and cannot connect to the network.</td>
+            </tr>
+            <tr>
+              <td><code>POST_NOTIFICATIONS</code></td>
+              <td><span class="perm-opt">Optional (13+)</span></td>
+              <td>Live status-bar timer notifications and Saved Places prompts.</td>
+            </tr>
+            <tr>
+              <td><code>ACCESS_FINE_LOCATION</code> / <code>COARSE</code></td>
+              <td><span class="perm-opt">Optional</span></td>
+              <td>Only requested if you configure Saved Places geofences in Settings.</td>
+            </tr>
+            <tr>
+              <td><code>ACCESS_BACKGROUND_LOCATION</code></td>
+              <td><span class="perm-opt">Optional</span></td>
+              <td>Lets Saved Places trigger arrival/departure prompts while closed.</td>
+            </tr>
+            <tr>
+              <td><code>RECEIVE_BOOT_COMPLETED</code></td>
+              <td><span class="perm-opt">Automatic</span></td>
+              <td>Restores active timer notifications and saved geofences after reboot.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
 
     <footer>
-      <span>Timelog v1.0.0 · <code>dev.zlobonski.timelog</code> · Apache License 2.0</span>
-      <span>
-        <a href="privacy.html">Privacy Policy</a> ·
-        <a href="https://github.com/zlobonski/timelog/releases">Releases</a> ·
+      <span>Timelog v1.0.0 · <code>dev.zlobonski.timelog</code> · Apache 2.0</span>
+      <nav class="foot-links" aria-label="Footer links">
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="https://github.com/zlobonski/timelog/releases">Releases</a>
         <a href="https://github.com/zlobonski/timelog">GitHub</a>
-      </span>
+      </nav>
     </footer>
   </div>
+
+  <!-- Accessible Native Screenshot Lightbox -->
+  <dialog class="lightbox" id="lightbox" aria-label="Screenshot viewer">
+    <div class="lb-shell">
+      <img class="lb-img" id="lbImg" src="" alt="" />
+      <div class="lb-bar">
+        <span class="lb-cap" id="lbCap"></span>
+        <div class="lb-actions">
+          <button class="lb-btn" id="lbPrev" type="button" aria-label="Previous screenshot">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="lb-btn" id="lbNext" type="button" aria-label="Next screenshot">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <button class="lb-btn" id="lbClose" type="button" aria-label="Close viewer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <script>
     (function () {
       const root = document.documentElement;
-      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      let dark = prefersDark;
       const themeToggle = document.getElementById('themeToggle');
+      const themeIcon = document.getElementById('themeIcon');
+      const sunSvg = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+      const moonSvg = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
 
-      function applyTheme() {
+      let dark = root.getAttribute('data-theme') === 'dark';
+      function syncThemeUI() {
         root.setAttribute('data-theme', dark ? 'dark' : 'light');
-        themeToggle.textContent = dark ? 'Light' : 'Dark';
+        themeIcon.innerHTML = dark ? sunSvg : moonSvg;
+        themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
       }
-      applyTheme();
-      themeToggle.addEventListener('click', () => { dark = !dark; applyTheme(); });
+      syncThemeUI();
+      themeToggle.addEventListener('click', () => {
+        dark = !dark;
+        syncThemeUI();
+        try { localStorage.setItem('tl_theme', dark ? 'dark' : 'light'); } catch (e) {}
+      });
 
+      const currentAccent = root.getAttribute('data-accent') || 'blue';
       document.querySelectorAll('[data-set-accent]').forEach(btn => {
+        const val = btn.getAttribute('data-set-accent');
+        btn.setAttribute('aria-pressed', val === currentAccent ? 'true' : 'false');
         btn.addEventListener('click', () => {
-          const accent = btn.getAttribute('data-set-accent');
-          root.setAttribute('data-accent', accent);
+          root.setAttribute('data-accent', val);
           document.querySelectorAll('[data-set-accent]').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+          try { localStorage.setItem('tl_accent', val); } catch (e) {}
         });
       });
 
+      // Live stopwatch preview
       let elapsedSec = 30 * 60 + 13;
       let running = true;
       const clockEl = document.getElementById('liveClock');
       const liveCard = document.getElementById('liveCard');
       const liveBtn = document.getElementById('liveToggle');
+      const liveBtnIco = document.getElementById('liveBtnIco');
+      const liveBtnTxt = document.getElementById('liveBtnTxt');
+      const stopRect = '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/>';
+      const playTri = '<polygon points="4,2 14,8 4,14"/>';
 
       function fmtDur(sec) {
         const h = Math.floor(sec / 3600);
@@ -650,9 +944,12 @@
       liveBtn.addEventListener('click', () => {
         running = !running;
         liveCard.classList.toggle('paused', !running);
-        liveBtn.textContent = running ? '■ Stop' : '▶ Resume';
+        liveBtnIco.innerHTML = running ? stopRect : playTri;
+        liveBtnTxt.textContent = running ? 'Stop' : 'Resume';
+        liveBtn.setAttribute('aria-label', running ? 'Pause live timer preview' : 'Resume live timer preview');
       });
 
+      // Copy Obtainium URL
       const copyBtn = document.getElementById('copyObtainium');
       copyBtn.addEventListener('click', async () => {
         try {
@@ -664,6 +961,7 @@
         }
       });
 
+      // Interactive 24-hour Day Bar
       const entries = [
         { type: 'session', start: 425, end: 465, title: 'Morning run', time: '07:05 → 07:45 · 40m', tag: 'Health', color: '#6CC47E' },
         { type: 'moment',  start: 515, end: 515, title: 'Took vitamins', time: '08:35 · Moment', tag: 'Health', color: '#6CC47E' },
@@ -681,8 +979,9 @@
       const cTitle = document.getElementById('calloutTitle');
       const cTime = document.getElementById('calloutTime');
       const cTag = document.getElementById('calloutTag');
+      const scrubClock = document.getElementById('scrubClock');
 
-      const nodes = entries.map((e, idx) => {
+      const nodes = entries.map((e) => {
         const el = document.createElement('div');
         if (e.type === 'session') {
           el.className = 'bar-seg';
@@ -697,12 +996,20 @@
         return el;
       });
 
+      function fmtMin(m) {
+        const clamped = Math.max(0, Math.min(1439, Math.round(m)));
+        const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+        const mm = String(clamped % 60).padStart(2, '0');
+        return `${hh}:${mm}`;
+      }
+
       function selectIndex(idx, minuteOverride) {
         const e = entries[idx];
         nodes.forEach((n, i) => n.classList.toggle('active', i === idx));
         const mid = minuteOverride != null ? minuteOverride : (e.start + e.end) / 2;
         needle.style.left = (mid / 1440 * 100) + '%';
         bar.setAttribute('aria-valuenow', String(Math.round(mid)));
+        scrubClock.textContent = fmtMin(mid);
         cDot.style.background = e.color;
         cTitle.textContent = e.title;
         cTime.textContent = e.time;
@@ -731,6 +1038,34 @@
         const cur = nodes.findIndex(n => n.classList.contains('active'));
         if (ev.key === 'ArrowRight') { ev.preventDefault(); selectIndex((cur + 1) % entries.length); }
         if (ev.key === 'ArrowLeft') { ev.preventDefault(); selectIndex((cur - 1 + entries.length) % entries.length); }
+      });
+
+      // Accessible native <dialog> screenshot lightbox
+      const lb = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lbImg');
+      const lbCap = document.getElementById('lbCap');
+      const shotBtns = Array.from(document.querySelectorAll('.shot-trigger'));
+      let shotIdx = 0;
+
+      function openShot(idx) {
+        shotIdx = (idx + shotBtns.length) % shotBtns.length;
+        const fig = shotBtns[shotIdx].closest('figure');
+        const img = fig.querySelector('img');
+        const title = fig.querySelector('figcaption strong').textContent;
+        const desc = fig.querySelector('figcaption span').textContent;
+        lbImg.src = img.getAttribute('src');
+        lbImg.alt = img.getAttribute('alt');
+        lbCap.textContent = `${title} — ${desc}`;
+        if (!lb.open) lb.showModal();
+      }
+      shotBtns.forEach((btn, i) => btn.addEventListener('click', () => openShot(i)));
+      document.getElementById('lbPrev').addEventListener('click', () => openShot(shotIdx - 1));
+      document.getElementById('lbNext').addEventListener('click', () => openShot(shotIdx + 1));
+      document.getElementById('lbClose').addEventListener('click', () => lb.close());
+      lb.addEventListener('click', ev => { if (ev.target === lb) lb.close(); });
+      lb.addEventListener('keydown', ev => {
+        if (ev.key === 'ArrowLeft') { ev.preventDefault(); openShot(shotIdx - 1); }
+        if (ev.key === 'ArrowRight') { ev.preventDefault(); openShot(shotIdx + 1); }
       });
     })();
   </script>
