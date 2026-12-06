@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bespoke SVG illustration for empty History state -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="136dp"
+    android:viewportWidth="180"
+    android:viewportHeight="136">
+    <!-- soft backdrop blob -->
+    <path
+        android:fillColor="#225B7FBF"
+        android:pathData="M90,14C128,14 156,36 156,70C156,104 128,124 90,124C52,124 24,104 24,70C24,36 52,14 90,14Z" />
+    <!-- floating timeline card 1 (Moment) -->
+    <path
+        android:fillColor="#334B6EA9"
+        android:pathData="M42,36L138,36A10,10 0,0 1,148 46L148,62A10,10 0,0 1,138 72L42,72A10,10 0,0 1,32 62L32,46A10,10 0,0 1,42 36Z" />
+    <path
+        android:fillColor="#FF5B82C9"
+        android:pathData="M48,54m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+    <path
+        android:strokeColor="#FF5B82C9"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M65,50L116,50" />
+    <path
+        android:strokeColor="#885B82C9"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M65,59L96,59" />
+    <!-- floating timeline card 2 (Thing) -->
+    <path
+        android:fillColor="#334B6EA9"
+        android:pathData="M42,80L138,80A10,10 0,0 1,148 90L148,104A10,10 0,0 1,138 114L42,114A10,10 0,0 1,32 104L32,90A10,10 0,0 1,42 80Z" />
+    <path
+        android:fillColor="#FFFFB74D"
+        android:pathData="M48,97m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <path
+        android:strokeColor="#FF6B85B6"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M65,93L126,93" />
+    <path
+        android:strokeColor="#886B85B6"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M65,102L88,102" />
+    <!-- decorative clock badge top-right -->
+    <path
+        android:fillColor="#FF3F68B5"
+        android:pathData="M144,32m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M144,25L144,32L149,35" />
+    <!-- golden spark dot -->
+    <path
+        android:fillColor="#FFFFB74D"
+        android:pathData="M28,36m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

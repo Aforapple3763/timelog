@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en" data-accent="blue">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timelog — Offline Time &amp; Moment Tracker for Android</title>
+  <meta name="description" content="Log timed Sessions and quick Moments on Android 10+. 100% offline with zero internet permission, live status-bar timer, interactive 24-hour My Day view, widgets, and CSV import/export." />
+  <link rel="canonical" href="https://zlobonski.github.io/timelog/" />
+  <link rel="icon" type="image/png" href="assets/icon-512.png" />
+
+  <!-- Open Graph / Social Share Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Timelog" />
+  <meta property="og:title" content="Timelog — Offline Time &amp; Moment Tracker for Android" />
+  <meta property="og:description" content="Track timed Sessions and quick Moments locally on Android 10+. No accounts, no ads, zero internet permission. Open source (Apache 2.0)." />
+  <meta property="og:url" content="https://zlobonski.github.io/timelog/" />
+  <meta property="og:image" content="https://zlobonski.github.io/timelog/assets/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Timelog v1.0.0 offline Android time tracker showing live timer and interactive 24-hour My Day view" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Timelog — Offline Time &amp; Moment Tracker for Android" />
+  <meta name="twitter:description" content="Log timed Sessions and quick Moments on Android 10+. 100% offline, 5.8 MB APK, zero internet permission." />
+  <meta name="twitter:image" content="https://zlobonski.github.io/timelog/assets/og-card.png" />
+
+  <style>
+    :root {
+      --bg: #F9F9FF;
+      --surface: #ECEEF5;
+      --surface-hi: #E6E8EF;
+      --card: #FFFFFF;
+      --border: #D4D9E6;
+      --fg: #191C20;
+      --muted: #4E5563;
+      --primary: #335CA8;
+      --on-primary: #FFFFFF;
+      --container: #D8E2FF;
+      --on-container: #001A41;
+      --live-bg: #335CA8;
+      --live-fg: #FFFFFF;
+      --live-sub: #D8E2FF;
+      --live-btn-bg: #D8E2FF;
+      --live-btn-fg: #001A41;
+      --track: #E1E5F0;
+      --glow: rgba(51, 92, 168, 0.14);
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #111318;
+      --surface: #191C20;
+      --surface-hi: #282A2F;
+      --card: #1D2024;
+      --border: #33353A;
+      --fg: #E2E2E9;
+      --muted: #B4B8C4;
+      --primary: #ADC6FF;
+      --on-primary: #002E69;
+      --container: #14448F;
+      --on-container: #D8E2FF;
+      --live-bg: #14448F;
+      --live-fg: #FFFFFF;
+      --live-sub: #D8E2FF;
+      --live-btn-bg: #D8E2FF;
+      --live-btn-fg: #001A41;
+      --track: #111318;
+      --glow: rgba(120, 165, 255, 0.18);
+    }
+
+    /* Authentic 6 handcrafted accent palettes mirrored from Theme.kt */
+    html[data-accent="purple"] {
+      --bg: #FEF7FF; --surface: #F3EDF7; --surface-hi: #ECE6F0; --border: #E0D8E8;
+      --fg: #1D1B20; --muted: #56505E; --primary: #6750A4; --on-primary: #FFFFFF;
+      --container: #EADDFF; --on-container: #21005D; --live-bg: #6750A4;
+      --live-sub: #EADDFF; --live-btn-bg: #EADDFF; --live-btn-fg: #21005D;
+      --track: #E7E0EC; --glow: rgba(103, 80, 164, 0.14);
+    }
+    html[data-theme="dark"][data-accent="purple"] {
+      --bg: #141218; --surface: #1D1B20; --surface-hi: #2B2930; --card: #211F26; --border: #36343B;
+      --fg: #E6E0E9; --muted: #B8B0C2; --primary: #D0BCFF; --on-primary: #381E72;
+      --container: #4F378B; --on-container: #EADDFF; --live-bg: #4F378B;
+      --live-sub: #EADDFF; --live-btn-bg: #EADDFF; --live-btn-fg: #21005D;
+      --track: #141218; --glow: rgba(164, 130, 255, 0.18);
+    }
+
+    html[data-accent="forest"] {
+      --bg: #F6FBF6; --surface: #EAEFEA; --surface-hi: #E4EAE5; --border: #CED9D0;
+      --fg: #171D19; --muted: #46524B; --primary: #2D6A4F; --on-primary: #FFFFFF;
+      --container: #B7F1D0; --on-container: #002114; --live-bg: #2D6A4F;
+      --live-sub: #B7F1D0; --live-btn-bg: #B7F1D0; --live-btn-fg: #002114;
+      --track: #DCE5DD; --glow: rgba(45, 106, 79, 0.14);
+    }
+    html[data-theme="dark"][data-accent="forest"] {
+      --bg: #0F1512; --surface: #171D19; --surface-hi: #262B28; --card: #1B211E; --border: #313633;
+      --fg: #DFE4DF; --muted: #B2BDB5; --primary: #9BD4B4; --on-primary: #003824;
+      --container: #105138; --on-container: #B7F1D0; --live-bg: #105138;
+      --live-sub: #B7F1D0; --live-btn-bg: #B7F1D0; --live-btn-fg: #002114;
+      --track: #0F1512; --glow: rgba(110, 200, 150, 0.16);
+    }
+
+    html[data-accent="crimson"] {
+      --bg: #FFF8F7; --surface: #FCEAE7; --surface-hi: #F6E4E1; --border: #E6CFCB;
+      --fg: #231918; --muted: #5A4846; --primary: #B83227; --on-primary: #FFFFFF;
+      --container: #FFDAD5; --on-container: #410002; --live-bg: #B83227;
+      --live-sub: #FFDAD5; --live-btn-bg: #FFDAD5; --live-btn-fg: #410002;
+      --track: #F0DDDA; --glow: rgba(184, 50, 39, 0.14);
+    }
+    html[data-theme="dark"][data-accent="crimson"] {
+      --bg: #1A1110; --surface: #231918; --surface-hi: #322826; --card: #271D1C; --border: #3D3231;
+      --fg: #F1DFDC; --muted: #C9B4B0; --primary: #FFB4AA; --on-primary: #690005;
+      --container: #931A13; --on-container: #FFDAD5; --live-bg: #931A13;
+      --live-sub: #FFDAD5; --live-btn-bg: #FFDAD5; --live-btn-fg: #410002;
+      --track: #1A1110; --glow: rgba(255, 120, 110, 0.16);
+    }
+
+    html[data-accent="amber"] {
+      --bg: #FFF8F4; --surface: #F7ECE3; --surface-hi: #F1E6DD; --border: #E0D0C2;
+      --fg: #211A14; --muted: #574A3E; --primary: #9A5B13; --on-primary: #FFFFFF;
+      --container: #FFDDB8; --on-container: #311300; --live-bg: #9A5B13;
+      --live-sub: #FFDDB8; --live-btn-bg: #FFDDB8; --live-btn-fg: #311300;
+      --track: #EFE0D2; --glow: rgba(154, 91, 19, 0.14);
+    }
+    html[data-theme="dark"][data-accent="amber"] {
+      --bg: #18120D; --surface: #211A14; --surface-hi: #302922; --card: #251E18; --border: #3B332C;
+      --fg: #EEE0D5; --muted: #C4B3A4; --primary: #FFB870; --on-primary: #4E2600;
+      --container: #733F00; --on-container: #FFDDB8; --live-bg: #733F00;
+      --live-sub: #FFDDB8; --live-btn-bg: #FFDDB8; --live-btn-fg: #311300;
+      --track: #18120D; --glow: rgba(255, 175, 95, 0.16);
+    }
+
+    html[data-accent="mono"] {
+      --bg: #FAFAFB; --surface: #EEEEF1; --surface-hi: #E7E7EB; --border: #D4D4D8;
+      --fg: #18181B; --muted: #52525B; --primary: #1C1C1E; --on-primary: #FFFFFF;
+      --container: #E2E2E7; --on-container: #111113; --live-bg: #1C1C1E;
+      --live-sub: #D4D4D8; --live-btn-bg: #FAFAFB; --live-btn-fg: #111113;
+      --track: #E4E4E7; --glow: rgba(82, 82, 91, 0.10);
+    }
+    html[data-theme="dark"][data-accent="mono"] {
+      --bg: #0E0E10; --surface: #151518; --surface-hi: #1E1E22; --card: #19191D; --border: #2E2E35;
+      --fg: #EAEAEF; --muted: #A1A1AA; --primary: #EAEAEF; --on-primary: #141416;
+      --container: #2D2D33; --on-container: #F4F4F6; --live-bg: #27272D;
+      --live-sub: #D4D4D8; --live-btn-bg: #EAEAEF; --live-btn-fg: #141416;
+      --track: #0E0E10; --glow: rgba(220, 220, 230, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background:
+        radial-gradient(900px 520px at 78% -8%, var(--glow), transparent 65%),
+        var(--bg);
+      color: var(--fg);
+      line-height: 1.55;
+      transition: background-color 0.22s ease, color 0.22s ease;
+    }
+
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px 80px; }
+
+    /* Top bar */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 20px 0; flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 12px;
+      text-decoration: none; font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em;
+    }
+    .brand img {
+      width: 38px; height: 38px; border-radius: 10px;
+      border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+    .controls {
+      display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 999px;
+    }
+    .swatches { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch {
+      width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; padding: 0; transition: transform 0.14s ease;
+    }
+    .swatch:hover { transform: scale(1.12); }
+    .swatch[aria-pressed="true"] {
+      border-color: var(--fg);
+      box-shadow: 0 0 0 2px var(--surface) inset;
+    }
+    .swatch-mono { background: linear-gradient(135deg, #27272A 50%, #F4F4F5 50%); }
+    .divider-v { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+    .theme-btn {
+      background: transparent; border: none; color: var(--fg); cursor: pointer;
+      font-size: 0.82rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    }
+    .theme-btn:hover { background: var(--surface-hi); }
+
+    /* Hero split */
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      gap: 44px; align-items: center; padding: 28px 0 48px;
+    }
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 12px; }
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: var(--container); color: var(--on-container);
+      font-size: 0.8rem; font-weight: 650;
+    }
+    .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+    h1 {
+      font-size: clamp(2.25rem, 4.8vw, 3.3rem); line-height: 1.08;
+      letter-spacing: -0.035em; margin: 18px 0 16px;
+    }
+    .lead { color: var(--muted); font-size: 1.08rem; margin: 0 0 28px; max-width: 52ch; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 22px; border-radius: 999px; font-weight: 650; font-size: 0.95rem;
+      text-decoration: none; border: 1px solid transparent; cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.93; }
+    .btn-primary { background: var(--primary); color: var(--on-primary); }
+    .btn-ghost { background: var(--surface); color: var(--fg); border-color: var(--border); }
+
+    .install-helper {
+      margin-top: 22px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      padding: 12px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border);
+      max-width: 470px;
+    }
+    .qr-box {
+      width: 68px; height: 68px; border-radius: 12px; background: #FFFFFF; padding: 5px;
+      flex-shrink: 0; border: 1px solid var(--border);
+    }
+    .qr-box img { width: 100%; height: 100%; display: block; }
+    .install-text { font-size: 0.84rem; color: var(--muted); flex: 1; min-width: 190px; }
+    .install-text strong { color: var(--fg); display: block; font-size: 0.88rem; margin-bottom: 2px; }
+    .copy-pill {
+      margin-top: 6px; display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 0.76rem; padding: 4px 10px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+      color: var(--fg); cursor: pointer;
+    }
+    .copy-pill:hover { border-color: var(--primary); }
+
+    /* Interactive Live Playground */
+    .playground { display: flex; flex-direction: column; gap: 14px; }
+    .live-card {
+      background: var(--live-bg); color: var(--live-fg);
+      border-radius: 26px; padding: 20px 22px 16px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.16);
+      position: relative; overflow: hidden;
+    }
+    .live-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .live-left { display: flex; align-items: center; gap: 14px; }
+    .live-badge {
+      width: 44px; height: 44px; border-radius: 15px;
+      background: rgba(0, 0, 0, 0.22); display: grid; place-items: center;
+      font-size: 1.15rem; flex-shrink: 0;
+    }
+    .live-title { font-weight: 700; font-size: 1.05rem; line-height: 1.25; }
+    .live-time { font-family: var(--mono); font-size: 0.88rem; color: var(--live-sub); margin-top: 2px; }
+    .live-stop {
+      border: none; border-radius: 999px; padding: 9px 18px;
+      background: var(--live-btn-bg); color: var(--live-btn-fg);
+      font-weight: 700; font-size: 0.88rem; cursor: pointer; flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+    .live-stop:active { transform: scale(0.96); }
+    .wave-wrap { margin-top: 14px; height: 22px; overflow: hidden; opacity: 0.88; }
+    .wave-svg { width: 200%; height: 22px; display: block; animation: waveSlide 4.2s linear infinite; }
+    .live-card.paused .wave-svg { animation-play-state: paused; opacity: 0.35; }
+    @keyframes waveSlide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) { .wave-svg { animation: none; } }
+
+    .daybar-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 26px; padding: 20px 22px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+    }
+    .daybar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .daybar-eyebrow { font-size: 0.78rem; font-weight: 700; color: var(--primary); }
+    .daybar-total { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.03em; margin: 2px 0 0; }
+    .daybar-meta { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+    .callout {
+      margin: 12px 0 10px; padding: 10px 14px; border-radius: 14px;
+      background: var(--surface); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      min-height: 52px;
+    }
+    .callout-left { display: flex; align-items: center; gap: 10px; }
+    .callout-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .callout-title { font-weight: 650; font-size: 0.92rem; line-height: 1.2; }
+    .callout-time { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .callout-tag {
+      font-size: 0.74rem; font-weight: 650; padding: 3px 10px; border-radius: 999px;
+      background: var(--container); color: var(--on-container);
+    }
+    .bar-track {
+      position: relative; height: 40px; border-radius: 12px; background: var(--track);
+      cursor: ew-resize; user-select: none; touch-action: none; overflow: hidden;
+    }
+    .bar-tick {
+      position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); opacity: 0.6;
+      pointer-events: none;
+    }
+    .bar-seg {
+      position: absolute; top: 6px; bottom: 6px; border-radius: 6px;
+      transition: opacity 0.14s ease, box-shadow 0.14s ease; cursor: pointer;
+    }
+    .bar-dot {
+      position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%;
+      transform: translate(-50%, -50%); transition: opacity 0.14s ease, transform 0.14s ease;
+      cursor: pointer;
+    }
+    .bar-track.has-active .bar-seg,
+    .bar-track.has-active .bar-dot { opacity: 0.36; }
+    .bar-track.has-active .bar-seg.active { opacity: 1; box-shadow: 0 0 0 2px var(--fg); }
+    .bar-track.has-active .bar-dot.active { opacity: 1; transform: translate(-50%, -50%) scale(1.3); box-shadow: 0 0 0 2px var(--fg); }
+    .bar-needle {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg);
+      pointer-events: none; opacity: 0; transition: opacity 0.12s ease;
+    }
+    .bar-track.has-active .bar-needle { opacity: 0.9; }
+    .ruler {
+      display: flex; justify-content: space-between; margin-top: 6px;
+      font-family: var(--mono); font-size: 0.74rem; color: var(--muted);
+    }
+    .hint { font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+
+    /* Trust stats */
+    .stats {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+      margin: 8px 0 44px;
+    }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px 18px;
+    }
+    .stat strong { display: block; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .stat span { font-size: 0.84rem; color: var(--muted); }
+
+    /* Real screenshots grid */
+    .section-head { margin: 54px 0 22px; }
+    .section-head h2 { font-size: clamp(1.5rem, 3vw, 2.05rem); letter-spacing: -0.028em; margin: 0 0 6px; }
+    .section-head p { color: var(--muted); margin: 0; max-width: 60ch; }
+
+    .shots-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px;
+    }
+    @media (max-width: 780px) { .shots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } }
+    @media (max-width: 480px) { .shots-grid { grid-template-columns: 1fr; } }
+
+    .shot-card {
+      margin: 0; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .shot-card:hover { transform: translateY(-2px); border-color: var(--primary); }
+    .shot-card a { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
+    .shot-card img { width: 100%; height: auto; display: block; }
+    .shot-card figcaption { padding: 0 4px 2px; font-size: 0.88rem; }
+    .shot-card figcaption strong { display: block; color: var(--fg); font-size: 0.92rem; }
+    .shot-card figcaption span { color: var(--muted); font-size: 0.82rem; }
+
+    /* Motion spotlight + bento */
+    .spotlight {
+      margin-top: 56px; display: grid;
+      grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: center;
+    }
+    @media (max-width: 820px) { .spotlight { grid-template-columns: 1fr; } }
+    .demo-frame {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 26px; padding: 12px; text-align: center;
+    }
+    .demo-frame img {
+      width: 100%; max-width: 264px; border-radius: 16px;
+      border: 1px solid var(--border); display: block; margin: 0 auto;
+    }
+    .demo-caption { font-size: 0.8rem; color: var(--muted); margin-top: 10px; }
+
+    .bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 600px) { .bento { grid-template-columns: 1fr; } }
+    .bento-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 20px;
+    }
+    .bento-card.wide { grid-column: span 2; }
+    @media (max-width: 600px) { .bento-card.wide { grid-column: span 1; } }
+    .bento-eyebrow {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--primary); margin-bottom: 6px;
+    }
+    .bento-card h3 { margin: 0 0 6px; font-size: 1.04rem; letter-spacing: -0.015em; }
+    .bento-card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+
+    footer {
+      margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      font-size: 0.88rem; color: var(--muted);
+    }
+    footer a { color: var(--fg); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    code { font-family: var(--mono); font-size: 0.86em; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="#">
+        <img src="assets/icon-512.png" alt="Timelog icon" />
+        <span>Timelog</span>
+      </a>
+      <div class="controls" role="group" aria-label="Try Timelog themes">
+        <div class="swatches" role="group" aria-label="Accent color">
+          <button class="swatch" data-set-accent="blue" aria-label="Blue accent" aria-pressed="true" style="background:#335CA8"></button>
+          <button class="swatch" data-set-accent="purple" aria-label="Purple accent" aria-pressed="false" style="background:#6750A4"></button>
+          <button class="swatch" data-set-accent="forest" aria-label="Forest accent" aria-pressed="false" style="background:#2D6A4F"></button>
+          <button class="swatch" data-set-accent="crimson" aria-label="Crimson accent" aria-pressed="false" style="background:#B83227"></button>
+          <button class="swatch" data-set-accent="amber" aria-label="Amber accent" aria-pressed="false" style="background:#9A5B13"></button>
+          <button class="swatch swatch-mono" data-set-accent="mono" aria-label="Mono accent" aria-pressed="false"></button>
+        </div>
+        <span class="divider-v" aria-hidden="true"></span>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle dark mode">Dark</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <span class="badge"><span class="badge-dot"></span> v1.0.0 · 100% Offline · Zero Internet Permission</span>
+        <h1>Log timed Sessions and quick Moments.</h1>
+        <p class="lead">
+          Track work, study, and workouts from start to finish, or save single timestamps like <em>"Reached home"</em> or <em>"Took vitamins"</em>. Native Android 10+, open source, and stored strictly on your phone.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/zlobonski/timelog/releases/latest">Download v1.0.0 APK</a>
+          <a class="btn btn-ghost" href="https://github.com/zlobonski/timelog">Source on GitHub</a>
+        </div>
+
+        <div class="install-helper">
+          <div class="qr-box">
+            <img src="assets/qr-download.svg" alt="QR code to download Timelog v1.0.0 APK on Android" />
+          </div>
+          <div class="install-text">
+            <strong>Install on Android or track via Obtainium</strong>
+            Scan on your phone for <code>Timelog-v1.0.0-release.apk</code>, or copy the repo URL into <a href="https://obtainium.imranr.dev/" style="text-decoration:underline">Obtainium</a> for auto-updates.
+            <div>
+              <button class="copy-pill" id="copyObtainium" type="button">Copy Obtainium URL</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Live Playground -->
+      <div class="playground" aria-label="Interactive Timelog preview">
+        <div class="live-card" id="liveCard">
+          <div class="live-top">
+            <div class="live-left">
+              <div class="live-badge" aria-hidden="true">⏱</div>
+              <div>
+                <div class="live-title">Deep work</div>
+                <div class="live-time" id="liveClock">22:13 · 0:30:13</div>
+              </div>
+            </div>
+            <button class="live-stop" id="liveToggle" type="button">■ Stop</button>
+          </div>
+          <div class="wave-wrap" aria-hidden="true">
+            <svg class="wave-svg" viewBox="0 0 800 22" preserveAspectRatio="none">
+              <path d="M0,11 Q25,2 50,11 T100,11 T150,11 T200,11 T250,11 T300,11 T350,11 T400,11 T450,11 T500,11 T550,11 T600,11 T650,11 T700,11 T750,11 T800,11" fill="none" stroke="rgba(216,226,255,0.85)" stroke-width="3.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="daybar-card">
+          <div class="daybar-head">
+            <div>
+              <div class="daybar-eyebrow">Interactive 24-hour day bar</div>
+              <div class="daybar-total">7h 11m</div>
+            </div>
+            <div class="daybar-meta">6 sessions · 3 moments</div>
+          </div>
+
+          <div class="callout" id="scrubCallout">
+            <div class="callout-left">
+              <span class="callout-dot" id="calloutDot" style="background:#64B5F6"></span>
+              <div>
+                <div class="callout-title" id="calloutTitle">Deep work</div>
+                <div class="callout-time" id="calloutTime">09:15 → 11:30 · 2h 15m</div>
+              </div>
+            </div>
+            <span class="callout-tag" id="calloutTag">Work</span>
+          </div>
+
+          <div class="bar-track has-active" id="dayBar" role="slider" aria-label="Scrub 24-hour timeline" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="620" tabindex="0">
+            <div class="bar-tick" style="left:25%"></div>
+            <div class="bar-tick" style="left:50%"></div>
+            <div class="bar-tick" style="left:75%"></div>
+            <div class="bar-needle" id="barNeedle" style="left:43.2%"></div>
+          </div>
+          <div class="ruler"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+          <div class="hint">Try hovering, clicking, or dragging the bar — and switch accents in the top bar.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="Key specifications">
+      <div class="stat"><strong>5.8 MB</strong><span>R8-optimized signed APK</span></div>
+      <div class="stat"><strong>Zero</strong><span>Network permissions declared</span></div>
+      <div class="stat"><strong>Android 10+</strong><span>Native Jetpack Compose &amp; M3E</span></div>
+      <div class="stat"><strong>Apache 2.0</strong><span>Open source, CSV import &amp; export</span></div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Screenshots</h2>
+        <p>Sessions, Moments, My Day, live status-bar timer, and Light &amp; Dark themes.</p>
+      </div>
+      <div class="shots-grid">
+        <figure class="shot-card">
+          <a href="assets/screenshots/01-timeline-dark.png" target="_blank" rel="noopener">
+            <img src="assets/screenshots/01-timeline-dark.png" alt="Live timer and dark timeline" loading="lazy" />
+          </a>
+          <figcaption><strong>Live timer &amp; timeline</strong><span>Flowing wave card with 1-tap Stop</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="assets/screenshots/02-new-log.png" target="_blank" rel="noopener">
+            <img src="assets/screenshots/02-new-log.png" alt="New log sheet with tags and presets" loading="lazy" />
+          </a>
+          <figcaption><strong>New log &amp; presets</strong><span>Tags, -30m start &amp; 15m–2h durations</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="assets/screenshots/03-my-day.png" target="_blank" rel="noopener">
+            <img src="assets/screenshots/03-my-day.png" alt="Interactive 24-hour My Day scrubber" loading="lazy" />
+          </a>
+          <figcaption><strong>My Day 24h scrub</strong><span>Touch-to-inspect bar &amp; gap backfill</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="assets/screenshots/04-notification.png" target="_blank" rel="noopener">
+            <img src="assets/screenshots/04-notification.png" alt="Live status-bar timer notification" loading="lazy" />
+          </a>
+          <figcaption><strong>Live status-bar timer</strong><span>Accent-themed Stop &amp; Delete controls</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="assets/screenshots/05-timeline-light.png" target="_blank" rel="noopener">
+            <img src="assets/screenshots/05-timeline-light.png" alt="Light theme timeline" loading="lazy" />
+          </a>
+          <figcaption><strong>Light theme</strong><span>Clean tonal cards in Light or Dark</span></figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="assets/screenshots/06-settings.png" target="_blank" rel="noopener">
+            <img src="assets/screenshots/06-settings.png" alt="Settings with 6 accents, Places, and CSV" loading="lazy" />
+          </a>
+          <figcaption><strong>Settings &amp; 6 accents</strong><span>Saved Places, CSV export &amp; import</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="spotlight">
+      <div class="demo-frame">
+        <img src="assets/demo-myday.webp" alt="Animated walkthrough of Timelog's interactive 24-hour My Day scrubber on Android" loading="lazy" />
+        <div class="demo-caption">Scrubbing across the 24-hour My Day bar</div>
+      </div>
+
+      <div class="bento">
+        <div class="bento-card wide">
+          <div class="bento-eyebrow">Status bar &amp; zero battery drain</div>
+          <h3>Live timer right in your notification shade</h3>
+          <p>Live timers only save the start timestamp—no background foreground service draining battery. An accent-themed silent notification shows the live duration with 1-tap <strong>Stop</strong>, <strong>Delete</strong>, and grouped <strong>Stop all</strong>.</p>
+        </div>
+        <div class="bento-card">
+          <div class="bento-eyebrow">Gestures</div>
+          <h3>Tap, slide, swipe</h3>
+          <p>Tap <code>+</code> to log right away, or press-and-slide left for a Session or right for a Moment. Swipe any card right to repeat/restart, or left to delete with Undo.</p>
+        </div>
+        <div class="bento-card">
+          <div class="bento-eyebrow">My Day &amp; Insights</div>
+          <h3>Spot gaps &amp; peak hours</h3>
+          <p>Inspect any block on the 24h bar, backfill unlogged gaps in one tap, view your 7-day pace &amp; peak focus window, and track consistency on a 4-week heatmap.</p>
+        </div>
+        <div class="bento-card">
+          <div class="bento-eyebrow">Home Screen &amp; Places</div>
+          <h3>Log before opening the app</h3>
+          <p>Use the Home Screen Widget, Android Quick Settings Tile, or optional local on-device geofence reminders with automatic tagging.</p>
+        </div>
+        <div class="bento-card">
+          <div class="bento-eyebrow">Offline &amp; Portable</div>
+          <h3>Your database, forever</h3>
+          <p>Zero <code>INTERNET</code> permission, zero telemetry, zero cloud lock-in. Export or import clean RFC-4180 CSV files whenever you want.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Timelog v1.0.0 · <code>dev.zlobonski.timelog</code> · Apache License 2.0</span>
+      <span>
+        <a href="privacy.html">Privacy Policy</a> ·
+        <a href="https://github.com/zlobonski/timelog/releases">Releases</a> ·
+        <a href="https://github.com/zlobonski/timelog">GitHub</a>
+      </span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      let dark = prefersDark;
+      const themeToggle = document.getElementById('themeToggle');
+
+      function applyTheme() {
+        root.setAttribute('data-theme', dark ? 'dark' : 'light');
+        themeToggle.textContent = dark ? 'Light' : 'Dark';
+      }
+      applyTheme();
+      themeToggle.addEventListener('click', () => { dark = !dark; applyTheme(); });
+
+      document.querySelectorAll('[data-set-accent]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const accent = btn.getAttribute('data-set-accent');
+          root.setAttribute('data-accent', accent);
+          document.querySelectorAll('[data-set-accent]').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+        });
+      });
+
+      let elapsedSec = 30 * 60 + 13;
+      let running = true;
+      const clockEl = document.getElementById('liveClock');
+      const liveCard = document.getElementById('liveCard');
+      const liveBtn = document.getElementById('liveToggle');
+
+      function fmtDur(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${h}:${m}:${s}`;
+      }
+      setInterval(() => {
+        if (!running) return;
+        elapsedSec++;
+        clockEl.textContent = `22:13 · ${fmtDur(elapsedSec)}`;
+      }, 1000);
+
+      liveBtn.addEventListener('click', () => {
+        running = !running;
+        liveCard.classList.toggle('paused', !running);
+        liveBtn.textContent = running ? '■ Stop' : '▶ Resume';
+      });
+
+      const copyBtn = document.getElementById('copyObtainium');
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText('https://github.com/zlobonski/timelog');
+          copyBtn.textContent = 'Copied URL ✓';
+          setTimeout(() => { copyBtn.textContent = 'Copy Obtainium URL'; }, 1800);
+        } catch {
+          copyBtn.textContent = 'github.com/zlobonski/timelog';
+        }
+      });
+
+      const entries = [
+        { type: 'session', start: 425, end: 465, title: 'Morning run', time: '07:05 → 07:45 · 40m', tag: 'Health', color: '#6CC47E' },
+        { type: 'moment',  start: 515, end: 515, title: 'Took vitamins', time: '08:35 · Moment', tag: 'Health', color: '#6CC47E' },
+        { type: 'session', start: 555, end: 690, title: 'Deep work', time: '09:15 → 11:30 · 2h 15m', tag: 'Work', color: '#64B5F6' },
+        { type: 'moment',  start: 792, end: 792, title: 'Had coffee', time: '13:12 · Moment', tag: 'Home', color: '#F5C842' },
+        { type: 'session', start: 820, end: 915, title: 'Product design', time: '13:40 → 15:15 · 1h 35m', tag: 'Work', color: '#64B5F6' },
+        { type: 'session', start: 970, end: 1070, title: 'Study algorithms', time: '16:10 → 17:50 · 1h 40m', tag: 'Study', color: '#A47CE8' },
+        { type: 'moment',  start: 1102, end: 1102, title: 'Reached home', time: '18:22 · Moment', tag: 'Home', color: '#F5C842' },
+        { type: 'session', start: 1235, end: 1266, title: 'Deep work', time: '20:35 → 21:06 · 31m', tag: 'Work', color: '#64B5F6' },
+      ];
+
+      const bar = document.getElementById('dayBar');
+      const needle = document.getElementById('barNeedle');
+      const cDot = document.getElementById('calloutDot');
+      const cTitle = document.getElementById('calloutTitle');
+      const cTime = document.getElementById('calloutTime');
+      const cTag = document.getElementById('calloutTag');
+
+      const nodes = entries.map((e, idx) => {
+        const el = document.createElement('div');
+        if (e.type === 'session') {
+          el.className = 'bar-seg';
+          el.style.left = (e.start / 1440 * 100) + '%';
+          el.style.width = Math.max((e.end - e.start) / 1440 * 100, 1.4) + '%';
+        } else {
+          el.className = 'bar-dot';
+          el.style.left = (e.start / 1440 * 100) + '%';
+        }
+        el.style.background = e.color;
+        bar.insertBefore(el, needle);
+        return el;
+      });
+
+      function selectIndex(idx, minuteOverride) {
+        const e = entries[idx];
+        nodes.forEach((n, i) => n.classList.toggle('active', i === idx));
+        const mid = minuteOverride != null ? minuteOverride : (e.start + e.end) / 2;
+        needle.style.left = (mid / 1440 * 100) + '%';
+        bar.setAttribute('aria-valuenow', String(Math.round(mid)));
+        cDot.style.background = e.color;
+        cTitle.textContent = e.title;
+        cTime.textContent = e.time;
+        cTag.textContent = e.tag;
+      }
+      selectIndex(2);
+
+      function scrubAtClientX(clientX) {
+        const rect = bar.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const min = frac * 1440;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        entries.forEach((e, idx) => {
+          const d = min >= e.start && min <= e.end ? 0 : Math.min(Math.abs(min - e.start), Math.abs(min - e.end));
+          if (d < bestDist) { bestDist = d; bestIdx = idx; }
+        });
+        selectIndex(bestIdx, min);
+      }
+
+      let dragging = false;
+      bar.addEventListener('pointerdown', ev => { dragging = true; bar.setPointerCapture(ev.pointerId); scrubAtClientX(ev.clientX); });
+      bar.addEventListener('pointermove', ev => { if (dragging || ev.pointerType === 'mouse') scrubAtClientX(ev.clientX); });
+      bar.addEventListener('pointerup', () => { dragging = false; });
+      bar.addEventListener('keydown', ev => {
+        const cur = nodes.findIndex(n => n.classList.contains('active'));
+        if (ev.key === 'ArrowRight') { ev.preventDefault(); selectIndex((cur + 1) % entries.length); }
+        if (ev.key === 'ArrowLeft') { ev.preventDefault(); selectIndex((cur - 1 + entries.length) % entries.length); }
+      });
+    })();
+  </script>
+</body>
+</html>

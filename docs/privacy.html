@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Timelog</title>
+  <link rel="icon" type="image/png" href="assets/icon-512.png" />
+  <style>
+    :root {
+      --bg: #F9F9FF;
+      --surface: #ECEEF5;
+      --border: #D4D9E6;
+      --fg: #191C20;
+      --muted: #4E5563;
+      --accent: #335CA8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111318;
+        --surface: #1D2024;
+        --border: #33353A;
+        --fg: #E2E2E9;
+        --muted: #B4B8C4;
+        --accent: #ADC6FF;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.65;
+    }
+    main { max-width: 700px; margin: 0 auto; padding: 48px 24px 72px; }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+    header img { width: 48px; height: 48px; border-radius: 12px; border: 1px solid var(--border); }
+    h1 { margin: 0; font-size: 1.75rem; }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    h2 { margin-top: 28px; font-size: 1.1rem; }
+    p, li { color: var(--muted); }
+    strong { color: var(--fg); }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.9em;
+      color: var(--fg);
+    }
+    footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.88rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="assets/icon-512.png" alt="Timelog icon" />
+      <div>
+        <h1>Privacy Policy</h1>
+        <div class="meta">Timelog (<code>dev.zlobonski.timelog</code>) · Updated December 2026</div>
+      </div>
+    </header>
+
+    <p><strong>Timelog does not collect, send, or share any user data.</strong> The app does not request Android's <code>INTERNET</code> or <code>ACCESS_NETWORK_STATE</code> permissions.</p>
+
+    <h2>Local storage</h2>
+    <p>Your Sessions, Moments, tags, saved places, and settings stay inside Android's private app storage on your phone. Automatic cloud backup and device extraction are disabled for the database and preferences. If you export or import a CSV file, Android only accesses the file you pick through the system file picker.</p>
+
+    <h2>Optional notifications &amp; location</h2>
+    <p><code>POST_NOTIFICATIONS</code> (Android 13+) is used locally for live status-bar timer notifications while a Session is running (with quick Stop and Delete actions) and for arrival/departure prompts if you configure Saved Places.</p>
+    <p>Location permissions (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, and optional <code>ACCESS_BACKGROUND_LOCATION</code>) are only requested if you set up Saved Places in Settings.</p>
+    <ul>
+      <li>Place coordinates stay on your phone and are used locally by Android's geofencing API to show arrival or departure reminders, including when the app is closed if you grant background location.</li>
+      <li>No location data is ever uploaded or shared with the developer or third parties.</li>
+      <li>You can delete saved places or turn off location or notification permissions anytime in Android Settings.</li>
+    </ul>
+
+    <h2>Ads and analytics</h2>
+    <p>Timelog has no ads, no analytics, and no tracking SDKs.</p>
+
+    <h2>Deleting your data</h2>
+    <p>You can delete individual items inside Timelog, or clear app storage / uninstall the app to wipe everything locally.</p>
+
+    <h2>Contact</h2>
+    <p>Questions or bug reports: <a href="https://github.com/zlobonski/timelog">github.com/zlobonski/timelog</a></p>
+
+    <footer>
+      <a href="index.html">← Back to Timelog</a>
+    </footer>
+  </main>
+</body>
+</html>

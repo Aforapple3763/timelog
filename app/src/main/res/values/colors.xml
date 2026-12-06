@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="widget_bg">#F6F6F8</color>
+    <color name="widget_card">#EBEBEF</color>
+    <color name="widget_text">#18181B</color>
+    <color name="widget_muted">#52525B</color>
+
+    <!-- Default accent (Purple, matching M3 baseline #6750A4) -->
+    <color name="widget_primary">#6750A4</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_tonal">#EADDFF</color>
+    <color name="widget_on_tonal">#21005D</color>
+
+    <!-- Per-accent widget pill colors -->
+    <color name="widget_primary_purple">#6750A4</color>
+    <color name="widget_on_primary_purple">#FFFFFF</color>
+    <color name="widget_tonal_purple">#EADDFF</color>
+    <color name="widget_on_tonal_purple">#21005D</color>
+
+    <color name="widget_primary_blue">#335CA8</color>
+    <color name="widget_on_primary_blue">#FFFFFF</color>
+    <color name="widget_tonal_blue">#D8E2FF</color>
+    <color name="widget_on_tonal_blue">#001A41</color>
+
+    <color name="widget_primary_green">#2D6A4F</color>
+    <color name="widget_on_primary_green">#FFFFFF</color>
+    <color name="widget_tonal_green">#B7F1D0</color>
+    <color name="widget_on_tonal_green">#002114</color>
+
+    <color name="widget_primary_red">#B83227</color>
+    <color name="widget_on_primary_red">#FFFFFF</color>
+    <color name="widget_tonal_red">#FFDAD5</color>
+    <color name="widget_on_tonal_red">#410002</color>
+
+    <color name="widget_primary_amber">#9A5B13</color>
+    <color name="widget_on_primary_amber">#FFFFFF</color>
+    <color name="widget_tonal_amber">#FFDDB8</color>
+    <color name="widget_on_tonal_amber">#311300</color>
+
+    <color name="widget_primary_mono">#1C1C1E</color>
+    <color name="widget_on_primary_mono">#FFFFFF</color>
+    <color name="widget_tonal_mono">#E4E4E7</color>
+    <color name="widget_on_tonal_mono">#111113</color>
+</resources>
