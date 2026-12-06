@@ -30,8 +30,6 @@
 
 ## Screenshots
 
-*Real Android screenshots (Blue accent). Click any image to view full resolution.*
-
 <p align="center">
   <a href="docs/assets/screenshots/01-timeline-dark.png"><img src="docs/assets/screenshots/01-timeline-dark.png" alt="Live timer and dark timeline" width="30%" /></a>
   &nbsp;
