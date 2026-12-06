@@ -1,19 +1,28 @@
 package com.timelog.ui.main
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -44,6 +53,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -51,7 +61,9 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Badge
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,7 +119,9 @@ import com.timelog.domain.DateRangeFilter
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
+import com.timelog.domain.Tag
 import com.timelog.domain.TypeFilter
+import com.timelog.ui.components.ColorDot
 import com.timelog.ui.filter.FilterDialog
 import com.timelog.ui.insights.InsightsDialog
 import com.timelog.ui.logdialog.LogDialog
@@ -179,10 +194,15 @@ fun MainScreen(viewModel: MainViewModel) {
         snackbar = snackbar,
         onQueryChange = viewModel::setQuery,
         onFilterClick = viewModel::openFilter,
-        onInsightsClick = viewModel::openInsights,
+        onInsightsClick = { viewModel.openInsights() },
+        onOpenDayInsights = { viewModel.openInsights(it) },
         onSettingsClick = viewModel::openSettings,
         onClearFilters = viewModel::clearFilters,
         onAddType = { viewModel.openNewLog(type = it) },
+        onAddWithTitle = { type, title ->
+            viewModel.setQuery("")
+            viewModel.openNewLog(type = type, prefillTitle = title)
+        },
         onOpen = viewModel::openEdit,
         onStop = viewModel::stopMoment,
         onRepeat = viewModel::repeatLog,
@@ -201,6 +221,9 @@ fun MainScreen(viewModel: MainViewModel) {
             initialType = d.initialType,
             prefillTitle = d.prefillTitle,
             prefillTagId = d.prefillTagId,
+            prefillStart = d.prefillStart,
+            prefillEnd = d.prefillEnd,
+            recentAnchorTitle = state.recentAnchorTitle,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
             sessionSuggestions = state.sessionSuggestions,
@@ -213,6 +236,7 @@ fun MainScreen(viewModel: MainViewModel) {
         )
         is DialogState.EditLog -> LogDialog(
             editing = d.item,
+            recentAnchorTitle = state.recentAnchorTitle,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
             sessionSuggestions = state.sessionSuggestions,
@@ -230,11 +254,20 @@ fun MainScreen(viewModel: MainViewModel) {
             onApply = { viewModel.applyFilter(it); viewModel.closeDialog() },
             onDismiss = viewModel::closeDialog,
         )
-        DialogState.Insights -> InsightsDialog(
+        is DialogState.Insights -> InsightsDialog(
             logs = state.allLogs,
             now = remember(d) { viewModel.now() },
             use24h = state.settings.use24h,
+            initialDate = d.initialDate,
             onFilterDay = viewModel::filterToDay,
+            onEditLog = viewModel::openEdit,
+            onLogGap = { gapStart, gapEnd ->
+                viewModel.openNewLog(
+                    type = LogType.MOMENT,
+                    prefillStart = gapStart,
+                    prefillEnd = gapEnd,
+                )
+            },
             onDismiss = viewModel::closeDialog,
         )
         DialogState.Settings -> SettingsDialog(
@@ -272,9 +305,11 @@ fun MainContent(
     onQueryChange: (String) -> Unit,
     onFilterClick: () -> Unit,
     onInsightsClick: () -> Unit,
+    onOpenDayInsights: (LocalDate) -> Unit,
     onSettingsClick: () -> Unit,
     onClearFilters: () -> Unit,
     onAddType: (LogType) -> Unit,
+    onAddWithTitle: (LogType, String) -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
     onRepeat: (LogItem) -> Unit,
@@ -282,8 +317,15 @@ fun MainContent(
 ) {
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) focusManager.clearFocus()
+    }
+
+    val showStickyLive by remember(state.runningLogs) {
+        derivedStateOf {
+            state.runningLogs.isNotEmpty() && listState.firstVisibleItemIndex > state.runningLogs.size
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -305,24 +347,75 @@ fun MainContent(
                 }
             },
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
-                if (state.filter.hasFilters) {
-                    ActiveFilterRow(state.filter, onFilterClick, onClearFilters)
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    if (state.filter.hasFilters) {
+                        ActiveFilterRow(state.filter, state.tags, onFilterClick, onClearFilters)
+                    }
+                    when {
+                        state.loading -> Unit
+                        state.totalCount == 0 -> EmptyState(
+                            illustration = R.drawable.ill_empty_history,
+                            title = "No logs yet",
+                            body = "Tap + to log right away, or press and slide + left for a Session or right for a Moment.",
+                        )
+                        state.runningLogs.isEmpty() && state.sections.isEmpty() -> {
+                            val trimmedQuery = state.filter.query.trim()
+                            EmptyState(
+                                illustration = R.drawable.ill_empty_search,
+                                title = "No matching logs",
+                                body = if (trimmedQuery.isNotEmpty()) {
+                                    "Nothing matched \"$trimmedQuery\"."
+                                } else {
+                                    "Try a different search or filter."
+                                },
+                                action = {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (trimmedQuery.isNotEmpty()) {
+                                            FilledTonalButton(
+                                                onClick = { onAddWithTitle(defaultLogType, trimmedQuery) },
+                                                modifier = Modifier.testTag("empty_quick_create"),
+                                            ) {
+                                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    "Log \"$trimmedQuery\"",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (state.filter.hasFilters) {
+                                            TextButton(onClick = onClearFilters) { Text("Clear filters") }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        else -> LogList(state, listState, onOpenDayInsights, onOpen, onStop, onRepeat, onDelete)
+                    }
                 }
-                when {
-                    state.loading -> Unit
-                    state.totalCount == 0 -> EmptyState(
-                        illustration = R.drawable.ill_empty_history,
-                        title = "No logs yet",
-                        body = "Tap + to log right away, or press and slide + left for a Session or right for a Moment.",
-                    )
-                    state.runningLogs.isEmpty() && state.sections.isEmpty() -> EmptyState(
-                        illustration = R.drawable.ill_empty_search,
-                        title = "No matching logs",
-                        body = "Try a different search or filter.",
-                        action = if (state.filter.hasFilters) ({ TextButton(onClick = onClearFilters) { Text("Clear filters") } }) else null,
-                    )
-                    else -> LogList(state, listState, onOpen, onStop, onRepeat, onDelete)
+
+                // Ambient sticky live pill — glides down only when running sessions have scrolled off-screen
+                AnimatedVisibility(
+                    visible = showStickyLive,
+                    enter = slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { -it } + fadeIn(tween(150)),
+                    exit = slideOutVertically(tween(140)) { -it } + fadeOut(tween(120)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    state.runningLogs.firstOrNull()?.let { active ->
+                        StickyLivePill(
+                            item = active,
+                            extraCount = (state.runningLogs.size - 1).coerceAtLeast(0),
+                            onJumpToTop = { scope.launch { listState.animateScrollToItem(0) } },
+                            onStop = { onStop(active) },
+                        )
+                    }
                 }
             }
         }
@@ -335,6 +428,82 @@ fun MainContent(
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp),
         )
+    }
+}
+
+/** Floating live-session dock shown only while scrolled past active timers; tap to jump back up or 1-tap Stop. */
+@Composable
+private fun StickyLivePill(
+    item: LogItem,
+    extraCount: Int,
+    onJumpToTop: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val animationsEnabled = rememberAnimationsEnabled()
+    val pulseAlpha = if (animationsEnabled) {
+        rememberInfiniteTransition(label = "live_dot").animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "dot_alpha",
+        ).value
+    } else {
+        1f
+    }
+
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(item.id) {
+        while (true) {
+            now = Instant.now()
+            delay(1_000)
+        }
+    }
+    val elapsed = Formatters.stopwatch(item.duration(now)!!)
+
+    Surface(
+        onClick = onJumpToTop,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shadowElevation = 6.dp,
+        modifier = Modifier.testTag("sticky_live_pill"),
+    ) {
+        Row(
+            Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha)),
+            )
+            Text(
+                text = if (extraCount > 0) "${item.title} +$extraCount" else item.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = elapsed,
+                style = MonoTimeStyle,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+            Surface(
+                onClick = onStop,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Stop, contentDescription = "Stop ${item.title}", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
     }
 }
 
@@ -463,51 +632,67 @@ private fun ExpressiveSlideFab(
                 modifier = Modifier.width(296.dp).height(64.dp),
             ) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    Modifier.fillMaxSize().padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val leftBg by animateColorAsState(
+                        if (armed == LogType.MOMENT) MaterialTheme.colorScheme.secondaryContainer
+                        else Color.Transparent,
+                        label = "left_bg",
+                    )
                     val leftColor by animateColorAsState(
-                        if (armed == LogType.MOMENT) MaterialTheme.colorScheme.primary
+                        if (armed == LogType.MOMENT) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         label = "left_fg",
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_moment_span),
-                            contentDescription = null,
-                            tint = leftColor,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            "Session",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = leftColor,
-                        )
+                    Surface(shape = CircleShape, color = leftBg) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_moment_span),
+                                contentDescription = null,
+                                tint = leftColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                "Session",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = leftColor,
+                            )
+                        }
                     }
                     Spacer(Modifier.weight(1f))
+                    val rightBg by animateColorAsState(
+                        if (armed == LogType.THING) MaterialTheme.colorScheme.secondaryContainer
+                        else Color.Transparent,
+                        label = "right_bg",
+                    )
                     val rightColor by animateColorAsState(
-                        if (armed == LogType.THING) MaterialTheme.colorScheme.primary
+                        if (armed == LogType.THING) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         label = "right_fg",
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            "Moment",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = rightColor,
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_thing_point),
-                            contentDescription = null,
-                            tint = rightColor,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Surface(shape = CircleShape, color = rightBg) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                "Moment",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = rightColor,
+                            )
+                            Icon(
+                                painterResource(R.drawable.ic_thing_point),
+                                contentDescription = null,
+                                tint = rightColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -617,22 +802,31 @@ private fun ExpressiveSlideFab(
                     },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    when (armed) {
-                        LogType.MOMENT -> Icon(
-                            painterResource(R.drawable.ic_moment_span),
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        LogType.THING -> Icon(
-                            painterResource(R.drawable.ic_thing_point),
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        null -> Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                        )
+                    AnimatedContent(
+                        targetState = armed,
+                        transitionSpec = {
+                            (fadeIn(tween(100)) + scaleIn(initialScale = 0.72f, animationSpec = spring(stiffness = Spring.StiffnessMedium))) togetherWith
+                                (fadeOut(tween(80)) + scaleOut(targetScale = 0.72f))
+                        },
+                        label = "fab_icon_morph",
+                    ) { stateArmed ->
+                        when (stateArmed) {
+                            LogType.MOMENT -> Icon(
+                                painterResource(R.drawable.ic_moment_span),
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            LogType.THING -> Icon(
+                                painterResource(R.drawable.ic_thing_point),
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            null -> Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -765,14 +959,24 @@ private fun TopBar(
 }
 
 @Composable
-private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -> Unit) {
+private fun ActiveFilterRow(
+    filter: LogFilter,
+    tags: List<Tag>,
+    onEdit: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val selectedTags = remember(filter.tagIds, tags) { tags.filter { it.id in filter.tagIds } }
     val parts = buildList {
         when (filter.type) {
             TypeFilter.ALL -> Unit
             TypeFilter.MOMENTS -> add("Sessions")
             TypeFilter.THINGS -> add("Moments")
         }
-        if (filter.tagIds.isNotEmpty()) add(if (filter.tagIds.size == 1) "1 tag" else "${filter.tagIds.size} tags")
+        if (selectedTags.size == 1) {
+            add(selectedTags.first().name)
+        } else if (selectedTags.size > 1) {
+            add("${selectedTags.first().name} +${selectedTags.size - 1}")
+        }
         when (val r = filter.range) {
             DateRangeFilter.AnyTime -> Unit
             DateRangeFilter.Today -> add("Today")
@@ -797,12 +1001,16 @@ private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    Icons.Outlined.FilterList,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(16.dp),
-                )
+                if (selectedTags.isNotEmpty()) {
+                    ColorDot(Color(selectedTags.first().color), size = 8)
+                } else {
+                    Icon(
+                        Icons.Outlined.FilterList,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 Text(
                     parts.joinToString(" · "),
                     style = MaterialTheme.typography.labelLarge,
@@ -843,6 +1051,7 @@ private fun ActiveFilterRow(filter: LogFilter, onEdit: () -> Unit, onClear: () -
 private fun LogList(
     state: MainUiState,
     listState: LazyListState,
+    onOpenDayInsights: (LocalDate) -> Unit,
     onOpen: (LogItem) -> Unit,
     onStop: (LogItem) -> Unit,
     onRepeat: (LogItem) -> Unit,
@@ -950,12 +1159,11 @@ private fun LogList(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(
-                            top = if (isTopSection) 4.dp else 18.dp,
-                            bottom = 6.dp,
-                            start = 6.dp,
-                            end = 6.dp,
-                        ),
+                        .padding(top = if (isTopSection) 2.dp else 14.dp, bottom = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenDayInsights(date) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .testTag("day_header_$date"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -968,6 +1176,13 @@ private fun LogList(
                         latestSummariesState.value[date].orEmpty(),
                         style = MonoTimeStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = "Inspect ${Formatters.dayLabel(date, today)}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1100,6 +1315,11 @@ private fun SwipeableLogRow(
         val currentOffset = offsetX.value
         if (currentOffset > 1f && allowRepeat) {
             val armed = currentOffset >= repeatThresholdPx
+            val iconScale by animateFloatAsState(
+                targetValue = if (armed) 1.16f else 0.88f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "repeat_icon_scale",
+            )
             Row(
                 Modifier
                     .matchParentSize()
@@ -1116,6 +1336,7 @@ private fun SwipeableLogRow(
                     Icons.Outlined.Replay,
                     contentDescription = if (item.isMoment) "Start again" else "Log again",
                     tint = fg,
+                    modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -1126,6 +1347,11 @@ private fun SwipeableLogRow(
             }
         } else if (currentOffset < -1f) {
             val armed = currentOffset <= -deleteThresholdPx
+            val iconScale by animateFloatAsState(
+                targetValue = if (armed) 1.16f else 0.88f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "delete_icon_scale",
+            )
             Row(
                 Modifier
                     .matchParentSize()
@@ -1141,7 +1367,12 @@ private fun SwipeableLogRow(
                 val fg = if (armed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
                 Text("Delete", style = MaterialTheme.typography.labelLarge, color = fg)
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Outlined.Delete, "Delete", tint = fg)
+                Icon(
+                    Icons.Outlined.Delete,
+                    "Delete",
+                    tint = fg,
+                    modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                )
             }
         }
 

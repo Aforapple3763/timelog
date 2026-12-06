@@ -192,4 +192,42 @@ class DomainTest {
         // Exact match hides itself so the dropdown closes cleanly once picked
         assertTrue(suggestions.matchQuery("study math").none { it.title == "Study math" })
     }
+
+    @Test fun `accessory suggestions predict next activity, compute avg duration, and adapt to weekday vs weekend`() {
+        val logs = listOf(
+            // Mon & Tue: Gym -> Protein shake (within 20m)
+            moment(1, "Gym", at(2026, 11, 23, 7, 0), at(2026, 11, 23, 8, 0), listOf(work)), // Mon
+            thing(2, "Protein shake", at(2026, 11, 23, 8, 15), listOf(work)),
+            moment(3, "Gym", at(2026, 11, 24, 7, 0), at(2026, 11, 24, 7, 40), listOf(work)), // Tue (avg 50m)
+            thing(4, "Protein shake", at(2026, 11, 24, 7, 55), listOf(work)),
+            // Weekday standup vs weekend hike (same 09:00 hour)
+            moment(5, "Standup", at(2026, 11, 23, 9, 0), at(2026, 11, 23, 9, 20), listOf(work)), // Mon
+            moment(6, "Standup", at(2026, 11, 24, 9, 0), at(2026, 11, 24, 9, 20), listOf(work)), // Tue
+            moment(7, "Standup", at(2026, 11, 25, 9, 0), at(2026, 11, 25, 9, 20), listOf(work)), // Wed
+            moment(8, "Long hike", at(2026, 11, 21, 9, 0), at(2026, 11, 21, 11, 0), listOf(travel)), // Sat
+            moment(9, "Long hike", at(2026, 11, 22, 9, 0), at(2026, 11, 22, 11, 0), listOf(travel)), // Sun
+            moment(10, "Long hike", at(2026, 11, 28, 9, 0), at(2026, 11, 28, 11, 0), listOf(travel)), // Sat
+        )
+        val sessionSugg = logs.buildTitleSuggestions(LogType.MOMENT, zone)
+        val momentSugg = logs.buildTitleSuggestions(LogType.THING, zone)
+
+        // Average duration calculated cleanly for completed sessions
+        assertEquals(50L, sessionSugg.first { it.title == "Gym" }.avgDurationMinutes)
+
+        // Markov transition boosts "Protein shake" right after finishing "Gym"
+        val afterGym = momentSugg.accessorySuggestions(
+            query = "",
+            nowMinuteOfDay = 8 * 60 + 5,
+            isWeekend = false,
+            recentAnchorTitle = "Gym",
+        )
+        assertEquals("Protein shake", afterGym.first().suggestion.title)
+        assertTrue(afterGym.first().isPredictedNext)
+
+        // Same hour (09:00): weekday prioritizes Standup, weekend prioritizes Long hike
+        val weekdayTop = sessionSugg.accessorySuggestions(query = "", nowMinuteOfDay = 9 * 60, isWeekend = false)
+        val weekendTop = sessionSugg.accessorySuggestions(query = "", nowMinuteOfDay = 9 * 60, isWeekend = true)
+        assertEquals("Standup", weekdayTop.first().suggestion.title)
+        assertEquals("Long hike", weekendTop.first().suggestion.title)
+    }
 }

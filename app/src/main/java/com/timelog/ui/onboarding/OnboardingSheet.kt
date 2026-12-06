@@ -106,8 +106,8 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
                         visual = { SessionsMomentsVisual() },
                     )
                     1 -> TutorialSlide(
-                        title = "Swipe to repeat, tap to Fill",
-                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). Tap Fill inside Title for your usual activity at this hour.",
+                        title = "Swipe to repeat, tap smart pills",
+                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). While typing a title, smart pills above your keyboard learn your routine and what usually comes next.",
                         visual = { GesturesAndFillVisual() },
                     )
                     2 -> TutorialSlide(
@@ -116,8 +116,8 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
                         visual = { PlacesGeofenceVisual() },
                     )
                     else -> TutorialSlide(
-                        title = "My Day, widgets & private CSV",
-                        body = "Open My Day in the top bar for a 24-hour timeline, 7-day pace, and monthly streak. Add home-screen widgets or import/export CSV anytime—fully offline.",
+                        title = "Interactive My Day & private CSV",
+                        body = "Open My Day (or tap any day header) to scrub across your 24-hour timeline, backfill gaps in 1 tap, and view your weekly peak window—100% offline.",
                         visual = { MyDayAndPrivacyVisual() },
                     )
                 }
@@ -287,29 +287,37 @@ private fun GesturesAndFillVisual() {
             }
         }
     }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "e.g. Morning workout",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(
+                Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                 Text(
-                    "Fill",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    "Morning workout",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Text(
+                    "next",
+                    style = MonoTimeStyle,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
                 )
             }
+        }
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Text(
+                "Study · ~45m",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            )
         }
     }
 }

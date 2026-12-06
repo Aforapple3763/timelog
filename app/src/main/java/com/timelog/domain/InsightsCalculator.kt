@@ -98,6 +98,7 @@ data class DayFlowRow(
     val clippedEnd: Instant?,
     val durationMinutes: Long?,
     val gapBeforeMinutes: Long?, // non-null when >= 20m gap since previous item ended
+    val gapBeforeStart: Instant? = null, // exact gap start for 1-tap gap backfilling
 )
 
 data class DaySnapshot(
@@ -120,6 +121,7 @@ data class InsightsSnapshot(
     val currentStreak: Int,
     val bestStreak: Int,
     val activeDays: Int,
+    val peakWindowStartHour: Int? = null, // 0..23 highest-density 3-hour session window
     val dailyBars: List<DayBar>, // last 7 days ending at today
     val heatmapWeeks: List<List<HeatmapCell>>, // 4 recent weeks × 7 days (Mon..Sun)
     val tagStats: List<TagStat>,
@@ -168,10 +170,10 @@ object InsightsCalculator {
 
         for (item in overlapping) {
             val itemClippedStart = maxOf(item.start, dayStart)
-            val gapMins = lastCursor?.let { prev ->
-                val g = Duration.between(prev, itemClippedStart).toMinutes()
-                if (g >= 20L) g else null
+            val gapStart = lastCursor?.takeIf { prev ->
+                Duration.between(prev, itemClippedStart).toMinutes() >= 20L
             }
+            val gapMins = gapStart?.let { Duration.between(it, itemClippedStart).toMinutes() }
 
             if (item.isMoment) {
                 sessionCount++
@@ -201,6 +203,7 @@ object InsightsCalculator {
                     clippedEnd = if (item.isRunning) null else clippedEnd,
                     durationMinutes = durMins,
                     gapBeforeMinutes = gapMins,
+                    gapBeforeStart = gapStart,
                 )
                 if (lastCursor == null || clippedEnd.isAfter(lastCursor)) {
                     lastCursor = clippedEnd
@@ -225,6 +228,7 @@ object InsightsCalculator {
                     clippedEnd = null,
                     durationMinutes = null,
                     gapBeforeMinutes = gapMins,
+                    gapBeforeStart = gapStart,
                 )
                 if (lastCursor == null || item.start.isAfter(lastCursor)) {
                     lastCursor = item.start
@@ -355,19 +359,48 @@ object InsightsCalculator {
             .values
             .map { group ->
                 val latest = group.maxBy { it.start }
-                val avgMin = group.map {
+                val typicalMin = circularMeanMinute(group.map {
                     val t = it.start.atZone(zone).toLocalTime()
                     t.hour * 60 + t.minute
-                }.average().roundToInt().coerceIn(0, 1439)
+                })
                 RecurringThingStat(
                     title = latest.title,
                     count = group.size,
-                    typicalMinuteOfDay = avgMin,
+                    typicalMinuteOfDay = typicalMin,
                     lastLogged = latest.start,
                 )
             }
             .sortedWith(compareByDescending<RecurringThingStat> { it.lastLogged })
             .take(6)
+
+        // Peak 3-hour focus window across scoped sessions (weighted by exact minutes per hour bucket)
+        val hourBuckets = LongArray(24)
+        for (session in moments) {
+            val durMins = (session.duration(now)?.toMinutes() ?: 0L).coerceIn(0L, 1440L)
+            if (durMins <= 0L) continue
+            val startZdt = session.start.atZone(zone)
+            var remaining = durMins
+            var hour = startZdt.hour
+            var firstHourAvail = (60 - startZdt.minute).toLong().coerceAtLeast(1L)
+            val takeFirst = minOf(remaining, firstHourAvail)
+            hourBuckets[hour] += takeFirst
+            remaining -= takeFirst
+            while (remaining > 0L) {
+                hour = (hour + 1) % 24
+                val chunk = minOf(remaining, 60L)
+                hourBuckets[hour] += chunk
+                remaining -= chunk
+            }
+        }
+        var bestWindowHour: Int? = null
+        var bestWindowMins = 0L
+        for (h in 0 until 24) {
+            val w = hourBuckets[h] + hourBuckets[(h + 1) % 24] + hourBuckets[(h + 2) % 24]
+            if (w > bestWindowMins) {
+                bestWindowMins = w
+                bestWindowHour = h
+            }
+        }
 
         // 7-day daily bars (ending at today) for the Week view
         val rawDaily = (6 downTo 0).map { offset ->
@@ -437,6 +470,7 @@ object InsightsCalculator {
             currentStreak = currentStreak,
             bestStreak = bestStreak,
             activeDays = activeDays,
+            peakWindowStartHour = bestWindowHour,
             dailyBars = dailyBars,
             heatmapWeeks = weeks,
             tagStats = tagStats,

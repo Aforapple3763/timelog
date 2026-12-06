@@ -65,6 +65,8 @@ import com.timelog.ui.theme.MonoTimeStyle
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -164,18 +166,25 @@ fun LogCard(
     }
 }
 
-/** Smooth, lively continuous flowing wave for active running Sessions; honors system reduced-motion setting. */
+/** Returns false when Android's reduced-motion animator scale is set to 0. */
+@Composable
+fun rememberAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        }.getOrDefault(true)
+    }
+}
+
+/** Smooth, lively continuous flowing wave for active running Sessions; zero per-frame Path allocations. */
 @Composable
 private fun FlowingWaveBar(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val animationsEnabled = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-        }.getOrDefault(true)
-    }
+    val animationsEnabled = rememberAnimationsEnabled()
+    val path = remember { Path() }
 
     val phase: Float
     val shimmer: Float
@@ -213,7 +222,7 @@ private fun FlowingWaveBar(
         val wavelengthPx = 36.dp.toPx()
         val taperPx = 14.dp.toPx()
 
-        val path = Path()
+        path.rewind()
         val step = 2f
         var x = 0f
         var first = true
@@ -352,10 +361,11 @@ private fun TimeLine(item: LogItem, use24h: Boolean) {
             val zone = ZoneId.systemDefault()
             val startDate = item.start.atZone(zone).toLocalDate()
             val today = now.atZone(zone).toLocalDate()
-            val startPrefix = if (startDate == today) {
-                Formatters.time(item.start, use24h, zone)
-            } else {
-                "${Formatters.dayLabel(startDate, today)} ${Formatters.time(item.start, use24h, zone)}"
+            val shortDateFmt = remember { DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()) }
+            val startPrefix = when (startDate) {
+                today -> Formatters.time(item.start, use24h, zone)
+                today.minusDays(1) -> "Yest ${Formatters.time(item.start, use24h, zone)}"
+                else -> "${startDate.format(shortDateFmt)} ${Formatters.time(item.start, use24h, zone)}"
             }
             val elapsed = Formatters.stopwatch(item.duration(now)!!)
             Text(

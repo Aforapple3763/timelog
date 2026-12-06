@@ -56,6 +56,7 @@ data class MainUiState(
     val places: List<SavedPlace> = emptyList(),
     val sessionSuggestions: List<TitleSuggestion> = emptyList(),
     val momentSuggestions: List<TitleSuggestion> = emptyList(),
+    val recentAnchorTitle: String? = null,
     val filter: LogFilter = LogFilter(),
     val settings: AppSettings = AppSettings(),
 )
@@ -67,10 +68,12 @@ sealed interface DialogState {
         val initialType: LogType = LogType.MOMENT,
         val prefillTitle: String? = null,
         val prefillTagId: Long? = null,
+        val prefillStart: Instant? = null,
+        val prefillEnd: Instant? = null,
     ) : DialogState
     data class EditLog(val item: LogItem) : DialogState
     data object Filter : DialogState
-    data object Insights : DialogState
+    data class Insights(val initialDate: LocalDate? = null) : DialogState
     data object Settings : DialogState
     data object Onboarding : DialogState
 }
@@ -113,6 +116,17 @@ class MainViewModel @Inject constructor(
         val nowInstant = clock.instant()
         val visible = logs.applyFilter(cleanFilter, now = nowInstant, zone = zone)
         val (running, finished) = visible.partition { it.isRunning }
+        val recentAnchor = logs
+            .asSequence()
+            .filter { !it.isRunning && it.title.isNotBlank() }
+            .map { it to (it.end ?: it.start) }
+            .filter { (_, finishedAt) ->
+                val minsAgo = java.time.Duration.between(finishedAt, nowInstant).toMinutes()
+                minsAgo in 0L..90L
+            }
+            .maxByOrNull { (_, finishedAt) -> finishedAt }
+            ?.first
+            ?.title
         MainUiState(
             loading = false,
             allLogs = logs,
@@ -124,6 +138,7 @@ class MainViewModel @Inject constructor(
             places = places,
             sessionSuggestions = logs.buildTitleSuggestions(LogType.MOMENT, zone),
             momentSuggestions = logs.buildTitleSuggestions(LogType.THING, zone),
+            recentAnchorTitle = recentAnchor,
             filter = cleanFilter,
             settings = settings,
         )
@@ -132,12 +147,17 @@ class MainViewModel @Inject constructor(
     fun now(): Instant = clock.instant()
 
     // --- popups & deep links ----------------------------------------------------------------
-    fun openNewLog(type: LogType = LogType.MOMENT, prefillTitle: String? = null, prefillTagId: Long? = null) =
-        _dialog.update { DialogState.NewLog(type, prefillTitle, prefillTagId) }
+    fun openNewLog(
+        type: LogType = LogType.MOMENT,
+        prefillTitle: String? = null,
+        prefillTagId: Long? = null,
+        prefillStart: Instant? = null,
+        prefillEnd: Instant? = null,
+    ) = _dialog.update { DialogState.NewLog(type, prefillTitle, prefillTagId, prefillStart, prefillEnd) }
 
     fun openEdit(item: LogItem) = _dialog.update { DialogState.EditLog(item) }
     fun openFilter() = _dialog.update { DialogState.Filter }
-    fun openInsights() = _dialog.update { DialogState.Insights }
+    fun openInsights(date: LocalDate? = null) = _dialog.update { DialogState.Insights(date) }
     fun openSettings() = _dialog.update { DialogState.Settings }
     fun openOnboarding() = _dialog.update { DialogState.Onboarding }
     fun closeDialog() = _dialog.update { DialogState.None }

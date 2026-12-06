@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,8 +50,6 @@ import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +98,8 @@ import com.timelog.domain.SavedPlace
 import com.timelog.domain.Tag
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.ExpressiveChoiceRow
+import com.timelog.ui.components.PillToggleChip
+import com.timelog.ui.components.TagChip
 import com.timelog.ui.theme.MonoTimeStyle
 import com.timelog.ui.theme.TagPalette
 import com.timelog.ui.theme.swatchColor
@@ -224,7 +226,17 @@ fun SettingsDialog(
                 }
 
                 // Places & Geofences card
-                SettingsCard(title = "Places & Geofences") {
+                val tagsById = remember(tags) { tags.associateBy { it.id } }
+                val placeStatusBadge: Pair<String, Boolean>? = if (places.any { it.enabled }) {
+                    when {
+                        !locGranted -> "GPS off" to false
+                        !bgGranted -> "Needs Always allow" to false
+                        else -> "Active" to true
+                    }
+                } else {
+                    null
+                }
+                SettingsCard(title = "Places & Geofences", badge = placeStatusBadge) {
                     if (places.isEmpty()) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -245,6 +257,7 @@ fun SettingsDialog(
                         }
                     } else {
                         places.forEach { place ->
+                            val linkedTag = place.tagId?.let { tagsById[it] }
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -260,7 +273,13 @@ fun SettingsDialog(
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(place.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(place.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        linkedTag?.let { ColorDot(Color(it.color), size = 8) }
+                                    }
                                     Text(
                                         "${place.enterTitle} · ${place.radiusMeters.toInt()}m",
                                         style = MonoTimeStyle,
@@ -397,9 +416,14 @@ fun SettingsDialog(
                             Text("Import CSV", maxLines = 1)
                         }
                     }
+                    val summaryLine = buildList {
+                        add(if (logCount == 1) "1 log" else "$logCount logs")
+                        if (tags.isNotEmpty()) add(if (tags.size == 1) "1 tag" else "${tags.size} tags")
+                        if (places.isNotEmpty()) add(if (places.size == 1) "1 place" else "${places.size} places")
+                    }.joinToString(" · ")
                     Text(
-                        if (logCount == 1) "1 log saved" else "$logCount logs saved",
-                        style = MaterialTheme.typography.bodySmall,
+                        summaryLine,
+                        style = MonoTimeStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
@@ -485,6 +509,7 @@ fun SettingsDialog(
     editingPlace?.let { place ->
         PlaceEditSheet(
             place = place,
+            tags = tags,
             onCurrentLocation = onCurrentLocation,
             onSave = { updated -> onSavePlace(updated); editingPlace = null },
             onDelete = if (place.id == 0L) null else ({ onDeletePlace(place); editingPlace = null }),
@@ -556,7 +581,11 @@ private fun AccentSwatchDot(accent: AppAccent, selected: Boolean) {
 }
 
 @Composable
-private fun SettingsCard(title: String? = null, content: @Composable () -> Unit) {
+private fun SettingsCard(
+    title: String? = null,
+    badge: Pair<String, Boolean>? = null,
+    content: @Composable () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -564,12 +593,32 @@ private fun SettingsCard(title: String? = null, content: @Composable () -> Unit)
     ) {
         Column(Modifier.padding(bottom = 6.dp)) {
             if (title != null) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    badge?.let { (label, active) ->
+                        Surface(
+                            shape = CircleShape,
+                            color = if (active) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
             }
             content()
         }
@@ -678,6 +727,7 @@ private fun TagEditDialog(
 @Composable
 private fun PlaceEditSheet(
     place: SavedPlace,
+    tags: List<Tag>,
     onCurrentLocation: suspend () -> Pair<Double, Double>?,
     onSave: (SavedPlace) -> Unit,
     onDelete: (() -> Unit)?,
@@ -688,6 +738,7 @@ private fun PlaceEditSheet(
     var name by remember { mutableStateOf(place.name) }
     var enterTitle by remember { mutableStateOf(place.enterTitle) }
     var exitTitle by remember { mutableStateOf(place.exitTitle.orEmpty()) }
+    var selectedTagId by remember { mutableStateOf(place.tagId) }
     var enterCustomized by remember { mutableStateOf(place.id != 0L) }
     var exitCustomized by remember { mutableStateOf(place.id != 0L) }
     var latText by remember { mutableStateOf(if (place.id == 0L && place.latitude == 0.0) "" else String.format(Locale.US, "%.5f", place.latitude)) }
@@ -822,17 +873,39 @@ private fun PlaceEditSheet(
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Radius", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         listOf(50f, 100f, 150f, 300f, 500f).forEach { r ->
-                            FilterChip(
+                            PillToggleChip(
+                                label = "${r.toInt()}m",
                                 selected = radius == r,
                                 onClick = { radius = r },
-                                label = { Text("${r.toInt()}m", style = MonoTimeStyle) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
                             )
+                        }
+                    }
+                }
+
+                if (tags.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Auto-tag (optional)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            items(tags, key = { it.id }) { tag ->
+                                TagChip(
+                                    tag = tag,
+                                    selected = selectedTagId == tag.id,
+                                    onClick = { selectedTagId = if (selectedTagId == tag.id) null else tag.id },
+                                )
+                            }
                         }
                     }
                 }
@@ -886,6 +959,7 @@ private fun PlaceEditSheet(
                                 latitude = lat!!,
                                 longitude = lng!!,
                                 radiusMeters = radius,
+                                tagId = selectedTagId,
                             ),
                         )
                     },

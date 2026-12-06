@@ -96,10 +96,24 @@ class InsightsCalculatorTest {
         assertEquals(0 to 390, day.spans[0].startMin to day.spans[0].endMin)
         assertEquals(540 to 660, day.spans[1].startMin to day.spans[1].endMin)
         assertEquals(listOf(null, 45L, 105L), day.flow.map { it.gapBeforeMinutes })
+        assertEquals(at(2026, 12, 1, 6, 30), day.flow[1].gapBeforeStart)
+        assertEquals(at(2026, 12, 1, 7, 15), day.flow[2].gapBeforeStart)
 
         val week = InsightsCalculator.compute(logs, InsightsRange.WEEK, now, zone, today)
         assertEquals(7, week.dailyBars.size)
         assertEquals(510L, week.dailyBars.last().minutes)
+        assertEquals(0, week.peakWindowStartHour)
+    }
+
+    @Test fun `recurring thing typical time uses circular mean across midnight`() {
+        val logs = listOf(
+            thing(1, "Late meds", at(2026, 11, 30, 23, 50)),
+            thing(2, "Late meds", at(2026, 12, 1, 0, 10)),
+        )
+        val snap = InsightsCalculator.compute(logs, InsightsRange.WEEK, now, zone, today)
+        val meds = snap.recurringThings.single()
+        // Circular mean of 23:50 and 00:10 is midnight (0), not noon (720)
+        assertTrue("Expected near midnight, got ${meds.typicalMinuteOfDay}", meds.typicalMinuteOfDay <= 5 || meds.typicalMinuteOfDay >= 1435)
     }
 
     @Test fun `empty logs produce zeroed snapshot safely`() {

@@ -1,9 +1,22 @@
 package com.timelog.ui.insights
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +38,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,9 +55,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,15 +70,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.timelog.R
 import com.timelog.domain.DayBar
+import com.timelog.domain.DayMomentPoint
 import com.timelog.domain.DaySnapshot
+import com.timelog.domain.DaySpanBlock
 import com.timelog.domain.Formatters
 import com.timelog.domain.HeatmapCell
 import com.timelog.domain.InsightsCalculator
@@ -70,8 +96,10 @@ import com.timelog.domain.LogItem
 import com.timelog.domain.TagStat
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.ExpressiveChoiceRow
+import com.timelog.ui.main.rememberAnimationsEnabled
 import com.timelog.ui.theme.HeroMetricStyle
 import com.timelog.ui.theme.MonoTimeStyle
+import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -80,12 +108,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * "My Day" ModalBottomSheet:
- *  - Day: date stepper + 24-hour visual day ribbon (future-hours shading + top 'now' notch + 12h/24h ruler) + timeline rail flow
- *  - Week: 7-day pace bars (tap any bar to jump into that day's 24h view) + tag split + session averages
- *  - Month: 30-day totals + 4-week consistency calendar + recurring moment check-ins
+ * Interactive "My Day" ModalBottomSheet:
+ *  - Day: swipeable date stepper + touch-to-scrub 24-hour visual day ribbon (live callout + tap-to-edit)
+ *    + interactive vertical timeline rail (tap entry to edit, tap unlogged gap to backfill in 1 tap).
+ *  - Week: 7-day animated pace bars + peak focus window + tag split + session averages.
+ *  - Month: 30-day totals + peak window + 4-week consistency heatmap + recurring moment recency.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,20 +123,37 @@ fun InsightsDialog(
     logs: List<LogItem>,
     now: Instant,
     use24h: Boolean,
+    initialDate: LocalDate? = null,
     onFilterDay: (LocalDate) -> Unit,
+    onEditLog: (LogItem) -> Unit,
+    onLogGap: (start: Instant, end: Instant) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     var range by remember { mutableStateOf(InsightsRange.DAY) }
-    var selectedDate by remember { mutableStateOf(today) }
+    var selectedDate by remember(initialDate) {
+        mutableStateOf(initialDate?.takeIf { !it.isAfter(today) } ?: today)
+    }
     var selectedCell by remember { mutableStateOf<HeatmapCell?>(null) }
 
-    val daySnap = remember(logs, selectedDate, now) {
-        InsightsCalculator.computeDay(logs, selectedDate, now, zone)
+    // Keep My Day live-ticking whenever any session is currently running
+    val hasRunning = remember(logs) { logs.any { it.isRunning } }
+    var liveNow by remember(now) { mutableStateOf(now) }
+    LaunchedEffect(hasRunning) {
+        if (!hasRunning) return@LaunchedEffect
+        while (true) {
+            delay(5_000)
+            liveNow = Instant.now()
+        }
     }
-    val snapshot = remember(logs, range, now) {
-        InsightsCalculator.compute(logs, range, now, zone, today)
+
+    val logsById = remember(logs) { logs.associateBy { it.id } }
+    val daySnap = remember(logs, selectedDate, liveNow) {
+        InsightsCalculator.computeDay(logs, selectedDate, liveNow, zone)
+    }
+    val snapshot = remember(logs, range, liveNow) {
+        InsightsCalculator.compute(logs, range, liveNow, zone, today)
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -143,73 +190,96 @@ fun InsightsDialog(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                when (range) {
-                    InsightsRange.DAY -> {
-                        DateStepperCard(
-                            selectedDate = selectedDate,
-                            today = today,
-                            onPrev = { selectedDate = selectedDate.minusDays(1) },
-                            onNext = { if (selectedDate.isBefore(today)) selectedDate = selectedDate.plusDays(1) },
-                            onToday = { selectedDate = today },
-                        )
-                        DayTimelineCard(
-                            daySnap = daySnap,
-                            isToday = selectedDate == today,
-                            use24h = use24h,
-                            now = now,
-                            zone = zone,
-                        )
-                        DayFlowCard(
-                            daySnap = daySnap,
-                            selectedDate = selectedDate,
-                            today = today,
-                            use24h = use24h,
-                            zone = zone,
-                            onFilterDay = {
-                                onFilterDay(selectedDate)
-                                onDismiss()
-                            },
-                        )
-                    }
+                AnimatedContent(
+                    targetState = range,
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                    label = "insights_tab",
+                ) { activeRange ->
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        when (activeRange) {
+                            InsightsRange.DAY -> {
+                                DateStepperCard(
+                                    selectedDate = selectedDate,
+                                    today = today,
+                                    onPrev = { selectedDate = selectedDate.minusDays(1) },
+                                    onNext = { if (selectedDate.isBefore(today)) selectedDate = selectedDate.plusDays(1) },
+                                    onToday = { selectedDate = today },
+                                )
+                                DayTimelineCard(
+                                    daySnap = daySnap,
+                                    isToday = selectedDate == today,
+                                    use24h = use24h,
+                                    now = liveNow,
+                                    zone = zone,
+                                    onInspectEdit = { logId ->
+                                        logsById[logId]?.let(onEditLog)
+                                    },
+                                )
+                                DayFlowCard(
+                                    daySnap = daySnap,
+                                    selectedDate = selectedDate,
+                                    today = today,
+                                    use24h = use24h,
+                                    zone = zone,
+                                    onEditLog = onEditLog,
+                                    onLogGap = onLogGap,
+                                    onFilterDay = {
+                                        onFilterDay(selectedDate)
+                                        onDismiss()
+                                    },
+                                )
+                            }
 
-                    InsightsRange.WEEK -> {
-                        TimeBudgetCard(snapshot = snapshot, heading = "This week's time")
-                        WeekBarsCard(
-                            bars = snapshot.dailyBars,
-                            today = today,
-                            onPickDay = { picked ->
-                                selectedDate = picked
-                                range = InsightsRange.DAY
-                            },
-                        )
-                        if (snapshot.momentAverages.isNotEmpty()) {
-                            MomentAveragesCard(snapshot)
-                        }
-                        if (snapshot.recurringThings.isNotEmpty()) {
-                            ThingRecencyCard(snapshot, now, use24h)
-                        }
-                    }
+                            InsightsRange.WEEK -> {
+                                TimeBudgetCard(
+                                    snapshot = snapshot,
+                                    heading = "This week's time",
+                                    periodDays = 7,
+                                    use24h = use24h,
+                                )
+                                WeekBarsCard(
+                                    bars = snapshot.dailyBars,
+                                    today = today,
+                                    onPickDay = { picked ->
+                                        selectedDate = picked
+                                        range = InsightsRange.DAY
+                                    },
+                                )
+                                if (snapshot.momentAverages.isNotEmpty()) {
+                                    MomentAveragesCard(snapshot)
+                                }
+                                if (snapshot.recurringThings.isNotEmpty()) {
+                                    ThingRecencyCard(snapshot, liveNow, use24h)
+                                }
+                            }
 
-                    InsightsRange.MONTH, InsightsRange.ALL -> {
-                        TimeBudgetCard(snapshot = snapshot, heading = "Last 30 days")
-                        ConsistencyCard(
-                            snapshot = snapshot,
-                            selected = selectedCell,
-                            onSelect = { selectedCell = if (selectedCell?.date == it.date) null else it },
-                            onOpenDay = { picked ->
-                                selectedDate = picked
-                                range = InsightsRange.DAY
-                            },
-                            onFilterDay = {
-                                onFilterDay(it)
-                                onDismiss()
-                            },
-                        )
-                        if (snapshot.momentAverages.isNotEmpty()) {
-                            MomentAveragesCard(snapshot)
-                        }
-                        if (snapshot.recurringThings.isNotEmpty()) {
-                            ThingRecencyCard(snapshot, now, use24h)
+                            InsightsRange.MONTH, InsightsRange.ALL -> {
+                                TimeBudgetCard(
+                                    snapshot = snapshot,
+                                    heading = "Last 30 days",
+                                    periodDays = 30,
+                                    use24h = use24h,
+                                )
+                                ConsistencyCard(
+                                    snapshot = snapshot,
+                                    selected = selectedCell,
+                                    onSelect = { selectedCell = if (selectedCell?.date == it.date) null else it },
+                                    onOpenDay = { picked ->
+                                        selectedDate = picked
+                                        range = InsightsRange.DAY
+                                    },
+                                    onFilterDay = {
+                                        onFilterDay(it)
+                                        onDismiss()
+                                    },
+                                )
+                                if (snapshot.momentAverages.isNotEmpty()) {
+                                    MomentAveragesCard(snapshot)
+                                }
+                                if (snapshot.recurringThings.isNotEmpty()) {
+                                    ThingRecencyCard(snapshot, liveNow, use24h)
+                                }
+                            }
                         }
                     }
                 }
@@ -227,10 +297,33 @@ private fun DateStepperCard(
     onNext: () -> Unit,
     onToday: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
+    val latestOnPrev by rememberUpdatedState(onPrev)
+    val latestOnNext by rememberUpdatedState(onNext)
+    val latestCanNext by rememberUpdatedState(selectedDate.isBefore(today))
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                var accum = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { accum = 0f },
+                    onHorizontalDrag = { _, dragAmount -> accum += dragAmount },
+                    onDragEnd = {
+                        if (accum > 64f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestOnPrev()
+                        } else if (accum < -64f && latestCanNext) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestOnNext()
+                        }
+                        accum = 0f
+                    },
+                )
+            },
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
@@ -275,6 +368,12 @@ private fun DateStepperCard(
     }
 }
 
+private sealed interface ScrubHit {
+    data class Span(val block: DaySpanBlock) : ScrubHit
+    data class Point(val point: DayMomentPoint) : ScrubHit
+    data class Empty(val minuteOfDay: Int) : ScrubHit
+}
+
 @Composable
 private fun DayTimelineCard(
     daySnap: DaySnapshot,
@@ -282,17 +381,69 @@ private fun DayTimelineCard(
     use24h: Boolean,
     now: Instant,
     zone: ZoneId,
+    onInspectEdit: (Long) -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val onSurface = MaterialTheme.colorScheme.onSurface
     val trackBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val futureShade = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     val tickColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val ringColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val nowMarkerColor = MaterialTheme.colorScheme.primary
+    val haptics = LocalHapticFeedback.current
+    val timeFormatter = remember(use24h) {
+        DateTimeFormatter.ofPattern(if (use24h) "HH:mm" else "h:mm a", Locale.getDefault())
+    }
+
     val nowMin = remember(now, zone) {
         val lt = now.atZone(zone).toLocalTime()
         (lt.hour * 60 + lt.minute).coerceIn(0, 1440)
+    }
+
+    var scrubMinute by remember(daySnap.date) { mutableStateOf<Int?>(null) }
+    var lastHitId by remember(daySnap.date) { mutableStateOf<Long?>(null) }
+    var barWidthPx by remember { mutableFloatStateOf(0f) }
+
+    val latestDaySnap by rememberUpdatedState(daySnap)
+
+    fun hitForMinute(min: Int): ScrubHit {
+        val snap = latestDaySnap
+        val closestPoint = snap.points
+            .map { it to abs(it.minuteOfDay - min) }
+            .filter { it.second <= 20 }
+            .minByOrNull { it.second }
+            ?.first
+        val matchingSpan = snap.spans.firstOrNull { min in (it.startMin - 8)..(it.endMin + 8) }
+        return when {
+            closestPoint != null && (matchingSpan == null || abs(closestPoint.minuteOfDay - min) <= 12) ->
+                ScrubHit.Point(closestPoint)
+            matchingSpan != null -> ScrubHit.Span(matchingSpan)
+            closestPoint != null -> ScrubHit.Point(closestPoint)
+            else -> ScrubHit.Empty(min)
+        }
+    }
+
+    fun updateScrubFromX(x: Float) {
+        if (barWidthPx <= 0f) return
+        val minute = ((x / barWidthPx).coerceIn(0f, 1f) * 1439f).roundToInt().coerceIn(0, 1439)
+        scrubMinute = minute
+        val hitId = when (val h = hitForMinute(minute)) {
+            is ScrubHit.Span -> h.block.id
+            is ScrubHit.Point -> h.point.id
+            is ScrubHit.Empty -> null
+        }
+        if (hitId != null && hitId != lastHitId) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        lastHitId = hitId
+    }
+
+    val activeHit = scrubMinute?.let { hitForMinute(it) }
+    val activeEntryId = when (activeHit) {
+        is ScrubHit.Span -> activeHit.block.id
+        is ScrubHit.Point -> activeHit.point.id
+        else -> null
     }
 
     Surface(
@@ -325,7 +476,113 @@ private fun DayTimelineCard(
                 )
             }
 
-            // 24h visual strip with top 'now' pointer notch and muted future-hour shading
+            // Live Scrub Inspect Callout Pill
+            AnimatedVisibility(
+                visible = activeHit != null,
+                enter = expandVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeIn(tween(110)),
+                exit = shrinkVertically(tween(100)) + fadeOut(tween(80)),
+            ) {
+                activeHit?.let { hit ->
+                    val formatMin = { m: Int ->
+                        val clamped = m.coerceIn(0, 1439)
+                        LocalTime.of(clamped / 60, clamped % 60).format(timeFormatter)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("scrub_callout")
+                            .then(
+                                if (activeEntryId != null) Modifier.clickable { onInspectEdit(activeEntryId) }
+                                else Modifier,
+                            ),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            when (hit) {
+                                is ScrubHit.Span -> {
+                                    val dotColor = hit.block.tag?.let { Color(it.color) } ?: primary
+                                    ColorDot(dotColor, size = 9)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            hit.block.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val endStr = if (hit.block.isRunning) "LIVE"
+                                        else formatMin(hit.block.endMin.coerceAtMost(1439))
+                                        Text(
+                                            "${formatMin(hit.block.startMin)} → $endStr · ${Formatters.duration(Duration.ofMinutes(hit.block.durationMinutes))}",
+                                            style = MonoTimeStyle.copy(fontSize = 12.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = "Edit",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+
+                                is ScrubHit.Point -> {
+                                    val dotColor = hit.point.tag?.let { Color(it.color) } ?: secondary
+                                    ColorDot(dotColor, size = 9)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            hit.point.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "Moment · ${formatMin(hit.point.minuteOfDay)}",
+                                            style = MonoTimeStyle.copy(fontSize = 12.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = "Edit",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+
+                                is ScrubHit.Empty -> {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "${formatMin(hit.minuteOfDay)} · Unlogged",
+                                            style = MonoTimeStyle.copy(fontSize = 12.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = { scrubMinute = null; lastHitId = null },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = "Dismiss inspection",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Interactive 24h visual strip with touch-to-scrub reticle, top 'now' notch & future-hour shading
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (isToday) {
                     Canvas(Modifier.fillMaxWidth().height(7.dp)) {
@@ -343,14 +600,27 @@ private fun DayTimelineCard(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(trackBg),
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(trackBg)
+                        .onSizeChanged { barWidthPx = it.width.toFloat() }
+                        .pointerInput(daySnap.date) {
+                            detectTapGestures { offset -> updateScrubFromX(offset.x) }
+                        }
+                        .pointerInput(daySnap.date) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset -> updateScrubFromX(offset.x) },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    updateScrubFromX(change.position.x)
+                                },
+                            )
+                        }
+                        .testTag("day_bar_canvas"),
                 ) {
                     val w = size.width
                     val h = size.height
 
-                    // Subtle shading on hours not yet reached today (keeps active blocks completely clear)
                     if (isToday && nowMin < 1440) {
                         val nx = (nowMin / 1440f) * w
                         drawRect(
@@ -372,32 +642,60 @@ private fun DayTimelineCard(
                     }
 
                     // Session blocks
-                    val padY = 4.dp.toPx()
+                    val padY = 5.dp.toPx()
                     val blockH = (h - padY * 2f).coerceAtLeast(8f)
-                    val minBlockW = 4.dp.toPx()
+                    val minBlockW = 5.dp.toPx()
                     val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                     for (span in daySnap.spans) {
                         val xStart = (span.startMin / 1440f) * w
                         val rawEnd = (span.endMin / 1440f) * w
                         val blockW = (rawEnd - xStart).coerceAtLeast(minBlockW).coerceAtMost(w - xStart)
-                        val fill = span.tag?.let { Color(it.color) } ?: primary
+                        val isFocused = activeEntryId == span.id
+                        val baseFill = span.tag?.let { Color(it.color) } ?: primary
+                        val fill = if (activeEntryId != null && !isFocused) baseFill.copy(alpha = 0.35f) else baseFill
                         drawRoundRect(
                             color = fill,
                             topLeft = Offset(xStart, padY),
                             size = Size(blockW, blockH),
                             cornerRadius = corner,
                         )
+                        if (isFocused) {
+                            drawRoundRect(
+                                color = onSurface,
+                                topLeft = Offset(xStart, padY),
+                                size = Size(blockW, blockH),
+                                cornerRadius = corner,
+                                style = Stroke(width = 2.dp.toPx()),
+                            )
+                        }
                     }
 
                     // Moment dots
-                    val outerR = 5.5.dp.toPx()
-                    val innerR = 3.8.dp.toPx()
+                    val outerR = 6.dp.toPx()
+                    val innerR = 4.dp.toPx()
                     val cy = h / 2f
                     for (pt in daySnap.points) {
                         val cx = ((pt.minuteOfDay / 1440f) * w).coerceIn(outerR, w - outerR)
-                        val dotColor = pt.tag?.let { Color(it.color) } ?: secondary
-                        drawCircle(color = ringColor, radius = outerR, center = Offset(cx, cy))
+                        val isFocused = activeEntryId == pt.id
+                        val baseDot = pt.tag?.let { Color(it.color) } ?: secondary
+                        val dotColor = if (activeEntryId != null && !isFocused) baseDot.copy(alpha = 0.35f) else baseDot
+                        drawCircle(
+                            color = if (isFocused) onSurface else ringColor,
+                            radius = if (isFocused) outerR + 1.5.dp.toPx() else outerR,
+                            center = Offset(cx, cy),
+                        )
                         drawCircle(color = dotColor, radius = innerR, center = Offset(cx, cy))
+                    }
+
+                    // Active vertical scrub hairline reticle
+                    scrubMinute?.let { m ->
+                        val sx = ((m / 1439f) * w).coerceIn(1.dp.toPx(), w - 1.dp.toPx())
+                        drawLine(
+                            color = onSurface.copy(alpha = 0.8f),
+                            start = Offset(sx, 0f),
+                            end = Offset(sx, h),
+                            strokeWidth = 1.8.dp.toPx(),
+                        )
                     }
                 }
 
@@ -410,6 +708,13 @@ private fun DayTimelineCard(
                     rulerLabels.forEach { hr ->
                         Text(hr, style = MonoTimeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+                if (daySnap.flow.isNotEmpty() && scrubMinute == null) {
+                    Text(
+                        "Touch or drag across bar to inspect",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    )
                 }
             }
 
@@ -428,6 +733,8 @@ private fun DayFlowCard(
     today: LocalDate,
     use24h: Boolean,
     zone: ZoneId,
+    onEditLog: (LogItem) -> Unit,
+    onLogGap: (start: Instant, end: Instant) -> Unit,
     onFilterDay: () -> Unit,
 ) {
     val timeColWidth = if (use24h) 52.dp else 74.dp
@@ -438,7 +745,7 @@ private fun DayFlowCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Day flow",
@@ -486,7 +793,8 @@ private fun DayFlowCard(
                 Spacer(Modifier.height(2.dp))
                 daySnap.flow.forEachIndexed { idx, row ->
                     if (idx > 0) {
-                        // Continuous vertical spine segment between chronological entries (with optional unlogged gap pill)
+                        val gapStart = row.gapBeforeStart
+                        val gapMins = row.gapBeforeMinutes
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 1.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -496,24 +804,47 @@ private fun DayFlowCard(
                                 Box(
                                     Modifier
                                         .width(2.dp)
-                                        .height(if (row.gapBeforeMinutes != null) 22.dp else 10.dp)
+                                        .height(if (gapMins != null) 24.dp else 10.dp)
                                         .clip(CircleShape)
                                         .background(spineColor),
                                 )
                             }
-                            row.gapBeforeMinutes?.let { gap ->
+                            if (gapMins != null && gapStart != null) {
                                 Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "${Formatters.duration(Duration.ofMinutes(gap))} unlogged",
-                                    style = MonoTimeStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                )
+                                Surface(
+                                    onClick = { onLogGap(gapStart, row.clippedStart) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier.testTag("fill_gap_pill"),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            "${Formatters.duration(Duration.ofMinutes(gapMins))} unlogged",
+                                            style = MonoTimeStyle.copy(fontSize = 11.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Icon(
+                                            Icons.Outlined.Add,
+                                            contentDescription = "Log in this gap",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onEditLog(row.item) }
+                            .padding(vertical = 6.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -573,6 +904,7 @@ private fun WeekBarsCard(
     today: LocalDate,
     onPickDay: (LocalDate) -> Unit,
 ) {
+    val animate = rememberAnimationsEnabled()
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -605,6 +937,15 @@ private fun WeekBarsCard(
                         isToday -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                     }
+                    val targetFraction = if (bar.count == 0) 0.08f else bar.share.coerceIn(0.14f, 1f)
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = targetFraction,
+                        animationSpec = if (animate) spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessLow,
+                        ) else tween(0),
+                        label = "week_bar_${bar.date}",
+                    )
                     Column(
                         Modifier
                             .weight(1f)
@@ -636,7 +977,7 @@ private fun WeekBarsCard(
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .fillMaxHeight(if (bar.count == 0) 0.08f else bar.share.coerceIn(0.14f, 1f))
+                                    .fillMaxHeight(animatedFraction)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(barColor),
                             )
@@ -658,8 +999,28 @@ private fun WeekBarsCard(
     }
 }
 
+private fun formatPeakWindow(startHour: Int, use24h: Boolean): String {
+    val endHour = (startHour + 3) % 24
+    fun fmt(h: Int): String = if (use24h) {
+        String.format(Locale.US, "%02d:00", h)
+    } else {
+        when (h) {
+            0 -> "12a"
+            12 -> "12p"
+            in 1..11 -> "${h}a"
+            else -> "${h - 12}p"
+        }
+    }
+    return "${fmt(startHour)}–${fmt(endHour)}"
+}
+
 @Composable
-private fun TimeBudgetCard(snapshot: InsightsSnapshot, heading: String) {
+private fun TimeBudgetCard(
+    snapshot: InsightsSnapshot,
+    heading: String,
+    periodDays: Int,
+    use24h: Boolean,
+) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -691,6 +1052,34 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot, heading: String) {
                 }
             }
 
+            // Practical rhythm telemetry pills (Peak 3h window + Active days)
+            if (snapshot.activeDays > 0 || snapshot.peakWindowStartHour != null) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Text(
+                            "${snapshot.activeDays}/$periodDays active days",
+                            style = MonoTimeStyle.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                    snapshot.peakWindowStartHour?.let { peakHour ->
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Text(
+                                "Peak ${formatPeakWindow(peakHour, use24h)}",
+                                style = MonoTimeStyle.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             if (snapshot.tagStats.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 TagBreakdownRows(snapshot.tagStats.take(5))
@@ -701,6 +1090,7 @@ private fun TimeBudgetCard(snapshot: InsightsSnapshot, heading: String) {
 
 @Composable
 private fun TagBreakdownRows(stats: List<TagStat>) {
+    val animate = rememberAnimationsEnabled()
     stats.forEach { stat ->
         val color = stat.tag?.let { Color(it.color) } ?: MaterialTheme.colorScheme.outline
         val name = stat.tag?.name ?: "Untagged"
@@ -708,6 +1098,14 @@ private fun TagBreakdownRows(stats: List<TagStat>) {
             if (stat.minutes > 0) append(Formatters.duration(Duration.ofMinutes(stat.minutes))).append(" · ")
             append("${stat.count}")
         }
+        val fillFraction by animateFloatAsState(
+            targetValue = stat.share.coerceIn(0.05f, 1f),
+            animationSpec = if (animate) spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessLow,
+            ) else tween(0),
+            label = "tag_bar_$name",
+        )
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ColorDot(color, size = 10)
@@ -726,7 +1124,7 @@ private fun TagBreakdownRows(stats: List<TagStat>) {
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest),
             ) {
                 Box(
-                    Modifier.fillMaxWidth(stat.share.coerceIn(0.05f, 1f)).height(8.dp).clip(CircleShape)
+                    Modifier.fillMaxWidth(fillFraction).height(8.dp).clip(CircleShape)
                         .background(color),
                 )
             }

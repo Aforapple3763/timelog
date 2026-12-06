@@ -212,6 +212,17 @@ class MainViewModelTest {
         vm.dismissOnboarding()
         assertEquals(DialogState.None, vm.dialog.value)
         assertTrue(vm.state.value.settings.onboardingSeen)
+
+        // Insights accepts an initial date (tappable day headers) and NewLog accepts prefilled gap windows
+        vm.openInsights(day)
+        assertEquals(DialogState.Insights(day), vm.dialog.value)
+        val gapStart = now.minusSeconds(3600)
+        val gapEnd = now.minusSeconds(1800)
+        vm.openNewLog(type = LogType.MOMENT, prefillStart = gapStart, prefillEnd = gapEnd)
+        assertEquals(
+            DialogState.NewLog(initialType = LogType.MOMENT, prefillStart = gapStart, prefillEnd = gapEnd),
+            vm.dialog.value,
+        )
     }
 }
 
