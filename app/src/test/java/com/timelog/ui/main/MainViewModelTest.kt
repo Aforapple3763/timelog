@@ -223,6 +223,12 @@ class MainViewModelTest {
             DialogState.NewLog(initialType = LogType.MOMENT, prefillStart = gapStart, prefillEnd = gapEnd),
             vm.dialog.value,
         )
+
+        // Running-session notification "Edit" deep-link opens EditLog directly by ID
+        vm.save(draft(LogType.MOMENT, "Deep focus"))
+        val saved = repo.items.value.first { it.title == "Deep focus" }
+        vm.openEditById(saved.id)
+        assertEquals(DialogState.EditLog(saved), vm.dialog.value)
     }
 }
 

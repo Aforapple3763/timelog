@@ -25,4 +25,5 @@ object DeepLinkExtras {
     const val OPEN_LOG_TYPE = "open_log_type" // "MOMENT" or "THING"
     const val PREFILL_TITLE = "prefill_title"
     const val PREFILL_TAG_ID = "prefill_tag_id"
+    const val EDIT_LOG_ID = "edit_log_id"
 }

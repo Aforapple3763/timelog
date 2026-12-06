@@ -60,6 +60,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val editId = intent?.getLongExtra(DeepLinkExtras.EDIT_LOG_ID, -1L) ?: -1L
+        if (editId > 0L) {
+            intent?.removeExtra(DeepLinkExtras.EDIT_LOG_ID)
+            viewModel.openEditById(editId)
+            return
+        }
         val typeName = intent?.getStringExtra(DeepLinkExtras.OPEN_LOG_TYPE) ?: return
         val type = runCatching { LogType.valueOf(typeName) }.getOrNull() ?: return
         // Sanitize untrusted extras from external callers: strip control chars & cap length; never auto-save.

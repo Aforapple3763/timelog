@@ -48,8 +48,8 @@ android {
     buildTypes {
         create("preview") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".preview5"
-            versionNameSuffix = "-preview5"
+            applicationIdSuffix = ".preview6"
+            versionNameSuffix = "-preview6"
             matchingFallbacks += listOf("debug")
         }
         release {

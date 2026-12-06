@@ -13,5 +13,6 @@ class AndroidSurfaceRefresher @Inject constructor(
     override fun refresh() {
         TimeLogWidgetProvider.refreshAll(context)
         TimeLogTileService.requestUpdate(context)
+        NotificationHelper.syncRunningSessionsAsync(context)
     }
 }

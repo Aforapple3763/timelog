@@ -106,8 +106,8 @@ fun OnboardingSheet(onDismiss: () -> Unit) {
                         visual = { SessionsMomentsVisual() },
                     )
                     1 -> TutorialSlide(
-                        title = "Swipe to repeat, tap smart pills",
-                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). While typing a title, smart pills above your keyboard learn your routine and what usually comes next.",
+                        title = "Swipe to repeat, live in status bar",
+                        body = "Swipe right on any finished card to start or log it again. Swipe left to delete (tap Undo or swipe the bar away). Active Sessions also show a quiet live timer in your notification shade with 1-tap Stop and Edit.",
                         visual = { GesturesAndFillVisual() },
                     )
                     2 -> TutorialSlide(
@@ -287,37 +287,26 @@ private fun GesturesAndFillVisual() {
             }
         }
     }
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-            Row(
-                Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                Text(
-                    "Morning workout",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    "next",
-                    style = MonoTimeStyle,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
-                )
-            }
-        }
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-            Text(
-                "Study · ~45m",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Outlined.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
             )
+            Column(Modifier.weight(1f)) {
+                Text("Deep work · 00:42:18", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                Text("Stop · Edit in notification shade", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

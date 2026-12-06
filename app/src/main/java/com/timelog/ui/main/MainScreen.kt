@@ -1,5 +1,9 @@
 package com.timelog.ui.main
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -81,22 +85,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -121,6 +127,7 @@ import com.timelog.domain.LogFilter
 import com.timelog.domain.LogItem
 import com.timelog.domain.Tag
 import com.timelog.domain.TypeFilter
+import com.timelog.system.NotificationHelper
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.filter.FilterDialog
 import com.timelog.ui.insights.InsightsDialog
@@ -143,6 +150,29 @@ fun MainScreen(viewModel: MainViewModel) {
     val dialog by viewModel.dialog.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+    var askedNotifPermission by rememberSaveable { mutableStateOf(false) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) NotificationHelper.syncRunningSessionsAsync(context)
+    }
+
+    // Sync ongoing status bar notifications & request POST_NOTIFICATIONS smoothly on Android 13+ on first active session
+    LaunchedEffect(state.runningLogs, state.settings.use24h) {
+        if (state.runningLogs.isNotEmpty()) {
+            if (!NotificationHelper.hasNotificationPermission(context) &&
+                !askedNotifPermission &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
+                askedNotifPermission = true
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                NotificationHelper.syncRunningSessions(context, state.runningLogs, state.settings.use24h)
+            }
+        } else {
+            NotificationHelper.syncRunningSessions(context, emptyList(), state.settings.use24h)
+        }
+    }
 
     LaunchedEffect(dialog) {
         if (dialog == DialogState.None) focusManager.clearFocus()
@@ -223,11 +253,8 @@ fun MainScreen(viewModel: MainViewModel) {
             prefillTagId = d.prefillTagId,
             prefillStart = d.prefillStart,
             prefillEnd = d.prefillEnd,
-            recentAnchorTitle = state.recentAnchorTitle,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
-            sessionSuggestions = state.sessionSuggestions,
-            momentSuggestions = state.momentSuggestions,
             use24h = state.settings.use24h,
             onCreateTag = viewModel::createTag,
             onSave = viewModel::save,
@@ -236,11 +263,8 @@ fun MainScreen(viewModel: MainViewModel) {
         )
         is DialogState.EditLog -> LogDialog(
             editing = d.item,
-            recentAnchorTitle = state.recentAnchorTitle,
             now = remember(d) { viewModel.now() },
             tags = state.tags,
-            sessionSuggestions = state.sessionSuggestions,
-            momentSuggestions = state.momentSuggestions,
             use24h = state.settings.use24h,
             onCreateTag = viewModel::createTag,
             onSave = viewModel::save,
@@ -1132,7 +1156,7 @@ private fun LogList(
             itemsIndexed(
                 items = state.runningLogs,
                 key = { _, item -> item.id },
-                contentType = { idx, _ -> cardTilePosition(idx, runningCount) },
+                contentType = { _, _ -> "log_card" },
             ) { idx, initialItem ->
                 val id = initialItem.id
                 val currentItem = latestItemsState.value[id] ?: initialItem
@@ -1140,7 +1164,7 @@ private fun LogList(
                 SwipeableLogRow(
                     item = currentItem,
                     use24h = latestUse24hState.value,
-                    shape = currentPos.toCardShape(),
+                    tilePosition = currentPos,
                     onOpen = { onOpen(currentItem) },
                     onStop = { onStop(currentItem) },
                     onRepeat = { onRepeat(currentItem) },
@@ -1190,7 +1214,7 @@ private fun LogList(
             itemsIndexed(
                 items = section.items,
                 key = { _, item -> item.id },
-                contentType = { idx, _ -> cardTilePosition(idx, count) },
+                contentType = { _, _ -> "log_card" },
             ) { idx, initialItem ->
                 val id = initialItem.id
                 val currentItem = latestItemsState.value[id] ?: initialItem
@@ -1198,7 +1222,7 @@ private fun LogList(
                 SwipeableLogRow(
                     item = currentItem,
                     use24h = latestUse24hState.value,
-                    shape = currentPos.toCardShape(),
+                    tilePosition = currentPos,
                     onOpen = { onOpen(currentItem) },
                     onStop = { onStop(currentItem) },
                     onRepeat = { onRepeat(currentItem) },
@@ -1219,13 +1243,14 @@ private fun LogList(
 private fun SwipeableLogRow(
     item: LogItem,
     use24h: Boolean,
-    shape: Shape,
+    tilePosition: CardTilePosition,
     onOpen: () -> Unit,
     onStop: () -> Unit,
     onRepeat: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = tilePosition.toCardShape()
     val allowRepeat = !item.isRunning
     val latestOnRepeat by rememberUpdatedState(onRepeat)
     val latestOnDelete by rememberUpdatedState(onDelete)
@@ -1268,7 +1293,6 @@ private fun SwipeableLogRow(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { cardWidthPx = it.width.toFloat() }
-            .clip(shape)
             .draggable(
                 state = dragState,
                 orientation = Orientation.Horizontal,
@@ -1312,82 +1336,89 @@ private fun SwipeableLogRow(
                 },
             ),
     ) {
-        val currentOffset = offsetX.value
-        if (currentOffset > 1f && allowRepeat) {
-            val armed = currentOffset >= repeatThresholdPx
-            val iconScale by animateFloatAsState(
-                targetValue = if (armed) 1.16f else 0.88f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                label = "repeat_icon_scale",
-            )
-            Row(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        if (armed) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.primaryContainer,
-                        shape,
+        // Key the clipped visual layer on tilePosition so transitioning from asymmetric Path outlines
+        // (TOP/BOTTOM) to uniform RoundRect outlines (MIDDLE/SINGLE) always allocates a fresh RenderNode
+        // without Compose's stale baked clipPath display-list artifact on Android API 29-35.
+        key(tilePosition) {
+            Box(Modifier.fillMaxWidth().clip(shape)) {
+                val currentOffset = offsetX.value
+                if (currentOffset > 1f && allowRepeat) {
+                    val armed = currentOffset >= repeatThresholdPx
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (armed) 1.16f else 0.88f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "repeat_icon_scale",
                     )
-                    .padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val fg = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                Icon(
-                    Icons.Outlined.Replay,
-                    contentDescription = if (item.isMoment) "Start again" else "Log again",
-                    tint = fg,
-                    modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (item.isMoment) "Start again" else "Log again",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = fg,
-                )
-            }
-        } else if (currentOffset < -1f) {
-            val armed = currentOffset <= -deleteThresholdPx
-            val iconScale by animateFloatAsState(
-                targetValue = if (armed) 1.16f else 0.88f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                label = "delete_icon_scale",
-            )
-            Row(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        if (armed) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.errorContainer,
-                        shape,
+                    Row(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                if (armed) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.primaryContainer,
+                                shape,
+                            )
+                            .padding(horizontal = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val fg = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                        Icon(
+                            Icons.Outlined.Replay,
+                            contentDescription = if (item.isMoment) "Start again" else "Log again",
+                            tint = fg,
+                            modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (item.isMoment) "Start again" else "Log again",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = fg,
+                        )
+                    }
+                } else if (currentOffset < -1f) {
+                    val armed = currentOffset <= -deleteThresholdPx
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (armed) 1.16f else 0.88f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "delete_icon_scale",
                     )
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val fg = if (armed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
-                Text("Delete", style = MaterialTheme.typography.labelLarge, color = fg)
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.Outlined.Delete,
-                    "Delete",
-                    tint = fg,
-                    modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                )
-            }
-        }
+                    Row(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                if (armed) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.errorContainer,
+                                shape,
+                            )
+                            .padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val fg = if (armed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
+                        Text("Delete", style = MaterialTheme.typography.labelLarge, color = fg)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            Icons.Outlined.Delete,
+                            "Delete",
+                            tint = fg,
+                            modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        )
+                    }
+                }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) },
-        ) {
-            LogCard(
-                item = item,
-                use24h = use24h,
-                shape = shape,
-                onClick = onOpen,
-                onStop = onStop,
-            )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .offset { IntOffset(offsetX.value.roundToInt(), 0) },
+                ) {
+                    LogCard(
+                        item = item,
+                        use24h = use24h,
+                        shape = shape,
+                        onClick = onOpen,
+                        onStop = onStop,
+                    )
+                }
+            }
         }
     }
 }

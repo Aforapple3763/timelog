@@ -19,6 +19,7 @@ class BootReceiver : BroadcastReceiver() {
                 val ep = EntryPointAccessors.fromApplication(context.applicationContext, SystemEntryPoint::class.java)
                 val places = ep.placeRepository().getEnabled()
                 if (places.isNotEmpty()) ep.geofenceManager().syncGeofences(places)
+                NotificationHelper.syncRunningSessionsAsync(context)
             } finally {
                 pending.finish()
             }

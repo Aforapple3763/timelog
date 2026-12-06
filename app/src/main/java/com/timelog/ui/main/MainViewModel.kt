@@ -156,6 +156,11 @@ class MainViewModel @Inject constructor(
     ) = _dialog.update { DialogState.NewLog(type, prefillTitle, prefillTagId, prefillStart, prefillEnd) }
 
     fun openEdit(item: LogItem) = _dialog.update { DialogState.EditLog(item) }
+    fun openEditById(id: Long) {
+        viewModelScope.launch {
+            repository.allLogs().firstOrNull { it.id == id }?.let { openEdit(it) }
+        }
+    }
     fun openFilter() = _dialog.update { DialogState.Filter }
     fun openInsights(date: LocalDate? = null) = _dialog.update { DialogState.Insights(date) }
     fun openSettings() = _dialog.update { DialogState.Settings }

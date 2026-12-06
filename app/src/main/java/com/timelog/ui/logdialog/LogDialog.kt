@@ -23,8 +23,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -78,31 +78,23 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.timelog.data.db.LogType
 import com.timelog.domain.Formatters
 import com.timelog.domain.LogDraft
 import com.timelog.domain.LogItem
-import com.timelog.domain.RankedSuggestion
 import com.timelog.domain.Tag
-import com.timelog.domain.TitleSuggestion
-import com.timelog.domain.accessorySuggestions
 import com.timelog.ui.components.ColorDot
 import com.timelog.ui.components.DateTimeField
 import com.timelog.ui.components.ExpressiveChoiceRow
@@ -111,18 +103,17 @@ import com.timelog.ui.theme.MonoTimeStyle
 import com.timelog.ui.theme.TagPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 
 /**
  * Material 3 Expressive ModalBottomSheet for creating & editing Sessions and Moments:
- *  - Card-integrated borderless Title + Note surface (zero box-inside-a-box, subtle focus border on the card).
- *  - Thumb-zone Keyboard Accessory Suggestion Strip pinned above the action bar (time-of-day, day-of-week,
- *    and on-device Markov "usually next" ranking; never clutters Title or covers Start/Tags).
- *  - Borderless tonal Date/Time pills, quick Start offsets, quick End duration presets, and zero-box tag creator.
+ *  - Card 1: Card-integrated borderless Title + aligned inline Note surface (zero nested rectangles).
+ *  - Card 2: Tags directly below Title for immediate 1-tap access even while the keyboard is open.
+ *  - Card 3: Live-ticking Time ("Now" advances continuously with the clock until manually adjusted) + End presets.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,11 +124,8 @@ fun LogDialog(
     prefillTagId: Long? = null,
     prefillStart: Instant? = null,
     prefillEnd: Instant? = null,
-    recentAnchorTitle: String? = null,
     now: Instant,
     tags: List<Tag>,
-    sessionSuggestions: List<TitleSuggestion>,
-    momentSuggestions: List<TitleSuggestion>,
     use24h: Boolean,
     onCreateTag: suspend (name: String, color: Int) -> Tag?,
     onSave: (LogDraft) -> Unit,
@@ -149,8 +137,10 @@ fun LogDialog(
     var title by rememberSaveable { mutableStateOf(editing?.title ?: prefillTitle.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(editing?.description.orEmpty()) }
     var noteOpen by rememberSaveable { mutableStateOf(!editing?.description.isNullOrBlank()) }
+    var followLiveNow by rememberSaveable { mutableStateOf(editing == null && prefillStart == null) }
     var start by rememberSaveable { mutableStateOf(editing?.start ?: prefillStart ?: now) }
     var end by rememberSaveable { mutableStateOf(editing?.end ?: prefillEnd) }
+    var liveClock by remember { mutableStateOf(now) }
     var selectedTags by rememberSaveable {
         mutableStateOf(
             editing?.tags?.map { it.id }?.toSet()
@@ -158,57 +148,60 @@ fun LogDialog(
                 ?: emptySet(),
         )
     }
-    var userModifiedTags by rememberSaveable { mutableStateOf(editing != null || prefillTagId != null) }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var titleFocused by remember { mutableStateOf(false) }
     var noteFocused by remember { mutableStateOf(false) }
-    var dismissedQuery by remember { mutableStateOf<String?>(null) }
 
-    val draft = LogDraft(
-        id = editing?.id ?: 0,
-        type = type,
-        title = title,
-        description = if (noteOpen) note else null,
-        start = start,
-        end = if (type == LogType.MOMENT) end else null,
-        tagIds = selectedTags,
-    )
-    val error = draft.normalized().validate()
+    // Keep liveClock ticking; when followLiveNow is active, start stays synced with the real clock across minute rollovers
+    LaunchedEffect(followLiveNow) {
+        while (true) {
+            val current = Instant.now()
+            liveClock = current
+            if (followLiveNow) {
+                start = current
+            }
+            val millisIntoSecond = System.currentTimeMillis() % 1_000L
+            delay((1_000L - millisIntoSecond).coerceAtLeast(150L))
+        }
+    }
+
+    fun buildDraftForSave(): LogDraft {
+        val effectiveStart = if (followLiveNow) Instant.now() else start
+        val effectiveEnd = if (type == LogType.MOMENT) end else null
+        return LogDraft(
+            id = editing?.id ?: 0,
+            type = type,
+            title = title,
+            description = if (noteOpen) note else null,
+            start = effectiveStart,
+            end = effectiveEnd,
+            tagIds = selectedTags,
+        )
+    }
+
     val keyboard = LocalSoftwareKeyboardController.current
-    val haptics = LocalHapticFeedback.current
     val close = { keyboard?.hide(); onDismiss() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val zone = ZoneId.systemDefault()
-    val showQuickTimeOffsets = editing == null && prefillStart == null ||
+    val showQuickTimeOffsets = (editing == null && prefillStart == null) ||
         start.atZone(zone).toLocalDate() == LocalDate.now(zone)
-
-    val tagsById = remember(tags) { tags.associateBy { it.id } }
-    val zonedNow = remember(now, zone) { now.atZone(zone) }
-    val nowMinuteOfDay = remember(zonedNow) { zonedNow.hour * 60 + zonedNow.minute }
-    val isWeekend = remember(zonedNow) {
-        zonedNow.dayOfWeek == DayOfWeek.SATURDAY || zonedNow.dayOfWeek == DayOfWeek.SUNDAY
-    }
-    val pool = if (type == LogType.THING) momentSuggestions else sessionSuggestions
-    val accessoryMatches = remember(pool, title, nowMinuteOfDay, isWeekend, recentAnchorTitle) {
-        pool.accessorySuggestions(
-            query = title,
-            nowMinuteOfDay = nowMinuteOfDay,
-            isWeekend = isWeekend,
-            recentAnchorTitle = recentAnchorTitle,
-            limit = 4,
-        )
-    }
-    val showAccessoryStrip = editing == null &&
-        titleFocused &&
-        accessoryMatches.isNotEmpty() &&
-        dismissedQuery != title
 
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         if (editing == null && prefillTitle.isNullOrBlank()) {
             delay(140)
             runCatching { titleFocus.requestFocus() }
+        }
+    }
+
+    fun submitSave() {
+        val saveDraft = buildDraftForSave()
+        if (saveDraft.normalized().validate() == null) {
+            keyboard?.hide()
+            onSave(saveDraft)
+        } else {
+            showErrors = true
         }
     }
 
@@ -242,10 +235,7 @@ fun LogDialog(
             ExpressiveChoiceRow(
                 options = listOf(LogType.MOMENT to "Sessions", LogType.THING to "Moments"),
                 selected = type,
-                onSelect = {
-                    type = it
-                    dismissedQuery = null
-                },
+                onSelect = { type = it },
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 itemTag = { if (it == LogType.MOMENT) "tab_sessions" else "tab_moments" },
             )
@@ -257,7 +247,7 @@ fun LogDialog(
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Card 1: Seamless Card-Integrated Title + Optional Note (zero nested rectangle)
+                // Card 1: Seamless Card-Integrated Title + Aligned Inline Note
                 val titleError = showErrors && title.isBlank()
                 val cardBorderColor by animateColorAsState(
                     targetValue = when {
@@ -275,61 +265,47 @@ fun LogDialog(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier.weight(1f).padding(vertical = 4.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (title.isEmpty()) {
-                                Text(
-                                    text = if (type == LogType.THING) "What happened?" else "What are you working on?",
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = title,
-                                onValueChange = {
-                                    title = it
-                                    dismissedQuery = null
-                                },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 20.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = {
-                                        if (error == null) {
-                                            keyboard?.hide()
-                                            onSave(draft)
-                                        } else {
-                                            showErrors = true
-                                        }
-                                    },
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(titleFocus)
-                                    .onFocusChanged { titleFocused = it.isFocused }
-                                    .testTag("title"),
-                            )
-                        }
+                        BasicTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { submitSave() }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 4.dp)
+                                .focusRequester(titleFocus)
+                                .onFocusChanged { titleFocused = it.isFocused }
+                                .testTag("title"),
+                            decorationBox = { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (title.isEmpty()) {
+                                        Text(
+                                            text = if (type == LogType.THING) "What happened?" else "What are you working on?",
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
                         if (title.isNotEmpty()) {
                             IconButton(
-                                onClick = {
-                                    title = ""
-                                    dismissedQuery = null
-                                },
+                                onClick = { title = "" },
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
@@ -364,16 +340,16 @@ fun LogDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { noteOpen = true }
-                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                    .padding(horizontal = 2.dp, vertical = 6.dp)
                                     .testTag("add_note_btn"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Outlined.StickyNote2,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(17.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     "Add note",
@@ -387,40 +363,48 @@ fun LogDialog(
                                 if (editing == null && note.isEmpty()) noteFocus.requestFocus()
                             }
                             Row(
-                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 32.dp)
+                                    .padding(horizontal = 2.dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
+                                // Icon center at 6 + 9 = 15dp, matching first-line text center (5 + 10 = 15dp) & 30dp close icon center (15dp)
                                 Icon(
                                     Icons.AutoMirrored.Outlined.StickyNote2,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 3.dp).size(17.dp),
+                                    modifier = Modifier.padding(top = 6.dp).size(18.dp),
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Box(Modifier.weight(1f)) {
-                                    if (note.isEmpty()) {
-                                        Text(
-                                            "Optional context (e.g. Chapter 4)",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = note,
-                                        onValueChange = { note = it },
-                                        maxLines = 4,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        ),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(noteFocus)
-                                            .onFocusChanged { noteFocused = it.isFocused }
-                                            .testTag("description"),
-                                    )
-                                }
+                                BasicTextField(
+                                    value = note,
+                                    onValueChange = { note = it },
+                                    maxLines = 4,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(top = 5.dp, bottom = 5.dp)
+                                        .focusRequester(noteFocus)
+                                        .onFocusChanged { noteFocused = it.isFocused }
+                                        .testTag("description"),
+                                    decorationBox = { innerTextField ->
+                                        Box(contentAlignment = Alignment.TopStart) {
+                                            if (note.isEmpty()) {
+                                                Text(
+                                                    "Optional context (e.g. Chapter 4)",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                                )
+                                            }
+                                            innerTextField()
+                                        }
+                                    },
+                                )
                                 IconButton(
                                     onClick = {
                                         note = ""
@@ -440,19 +424,52 @@ fun LogDialog(
                     }
                 }
 
-                // Card 2: Time + Quick Offsets + Smart Duration Presets
+                // Card 2: Tags (placed directly above Time so tags stay 1-tap accessible with keyboard open)
                 SheetSectionCard {
-                    val activeOffsetMinutes = remember(start, now) {
-                        val diff = Duration.between(start, Instant.now()).toMinutes()
-                        listOf(0, 5, 15, 30).firstOrNull { kotlin.math.abs(diff - it) <= 1L }
+                    SectionLabel("Tags")
+                    TagPicker(
+                        tags = tags,
+                        selected = selectedTags,
+                        onToggle = { id ->
+                            selectedTags = if (id in selectedTags) selectedTags - id else selectedTags + id
+                        },
+                        onCreateTag = onCreateTag,
+                        onCreated = { selectedTags = selectedTags + it.id },
+                    )
+                }
+
+                // Card 3: Live-Ticking Time + Quick Offsets + Smart Duration Presets
+                SheetSectionCard {
+                    val activeOffsetMinutes = remember(followLiveNow, start, liveClock) {
+                        if (followLiveNow) {
+                            0
+                        } else {
+                            val diff = Duration.between(start, liveClock).toMinutes()
+                            listOf(5, 15, 30).firstOrNull { abs(diff - it) <= 1L }
+                        }
                     }
                     TimeHeaderRow(
                         label = if (type == LogType.THING) "Time" else "Start",
                         showQuickOffsets = showQuickTimeOffsets,
                         activeOffsetMinutes = activeOffsetMinutes,
-                        onPickOffsetMinutes = { mins -> start = Instant.now().minusSeconds(mins * 60L) },
+                        onPickOffsetMinutes = { mins ->
+                            if (mins == 0) {
+                                followLiveNow = true
+                                start = Instant.now()
+                            } else {
+                                followLiveNow = false
+                                start = Instant.now().minusSeconds(mins * 60L)
+                            }
+                        },
                     )
-                    DateTimeField(start, { start = it }, use24h)
+                    DateTimeField(
+                        value = start,
+                        onValueChange = { picked ->
+                            followLiveNow = false
+                            start = picked
+                        },
+                        use24h = use24h,
+                    )
 
                     AnimatedVisibility(
                         visible = type == LogType.MOMENT,
@@ -485,7 +502,10 @@ fun LogDialog(
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(
-                                        onClick = { end = maxOf(Instant.now(), start) },
+                                        onClick = {
+                                            followLiveNow = false
+                                            end = maxOf(Instant.now(), start)
+                                        },
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     ) { Text("Set end") }
                                 }
@@ -507,7 +527,10 @@ fun LogDialog(
                                         listOf(15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h", 120 to "2h").forEach { (mins, label) ->
                                             val active = currentMins == mins.toLong()
                                             Surface(
-                                                onClick = { end = start.plusSeconds(mins * 60L) },
+                                                onClick = {
+                                                    followLiveNow = false
+                                                    end = start.plusSeconds(mins * 60L)
+                                                },
                                                 shape = CircleShape,
                                                 color = if (active) MaterialTheme.colorScheme.secondaryContainer
                                                 else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -537,45 +560,6 @@ fun LogDialog(
                         }
                     }
                 }
-
-                // Card 3: Tags + Borderless Inline Color-Picking Creator
-                SheetSectionCard {
-                    SectionLabel("Tags")
-                    TagPicker(
-                        tags = tags,
-                        selected = selectedTags,
-                        onToggle = { id ->
-                            userModifiedTags = true
-                            selectedTags = if (id in selectedTags) selectedTags - id else selectedTags + id
-                        },
-                        onCreateTag = onCreateTag,
-                        onCreated = {
-                            userModifiedTags = true
-                            selectedTags = selectedTags + it.id
-                        },
-                    )
-                }
-            }
-
-            // Thumb-Zone Keyboard Accessory Suggestion Strip (rides right above the bottom bar & keyboard)
-            AnimatedVisibility(
-                visible = showAccessoryStrip,
-                enter = expandVertically(spring(stiffness = Spring.StiffnessMedium)) + fadeIn(tween(120)),
-                exit = shrinkVertically(tween(110)) + fadeOut(tween(90)),
-            ) {
-                KeyboardAccessorySuggestionStrip(
-                    query = title,
-                    suggestions = accessoryMatches,
-                    tagsById = tagsById,
-                    onPick = { picked ->
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        title = picked.title
-                        dismissedQuery = picked.title
-                        if (!userModifiedTags) {
-                            selectedTags = picked.lastTagIds.filter { it in tagsById }.toSet()
-                        }
-                    },
-                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -604,14 +588,7 @@ fun LogDialog(
                 TextButton(onClick = close) { Text("Cancel") }
                 Spacer(Modifier.width(6.dp))
                 Button(
-                    onClick = {
-                        if (error == null) {
-                            keyboard?.hide()
-                            onSave(draft)
-                        } else {
-                            showErrors = true
-                        }
-                    },
+                    onClick = { submitSave() },
                     modifier = Modifier.testTag("save"),
                 ) {
                     Text(
@@ -638,100 +615,6 @@ fun LogDialog(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
-}
-
-/**
- * Research-backed thumb-zone Keyboard Accessory Suggestion Strip (Gboard / Todoist / Apple Reminders pattern):
- * stays completely out of the Title input and never covers Start/End/Tags.
- */
-@Composable
-private fun KeyboardAccessorySuggestionStrip(
-    query: String,
-    suggestions: List<RankedSuggestion>,
-    tagsById: Map<Long, Tag>,
-    onPick: (TitleSuggestion) -> Unit,
-) {
-    val trimmedQuery = query.trim()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .testTag("suggestion_strip"),
-    ) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(suggestions, key = { it.suggestion.title.lowercase() }) { ranked ->
-                val s = ranked.suggestion
-                val firstTag = s.lastTagIds.firstNotNullOfOrNull { tagsById[it] }
-                val highlightNext = ranked.isPredictedNext && trimmedQuery.isEmpty()
-                val bg = if (highlightNext) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest
-                val fg = if (highlightNext) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onSurface
-                val metaColor = if (highlightNext) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f)
-                else MaterialTheme.colorScheme.onSurfaceVariant
-
-                Surface(
-                    onClick = { onPick(s) },
-                    shape = CircleShape,
-                    color = bg,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("suggestion_pill"),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        firstTag?.let { ColorDot(Color(it.color), size = 8) }
-                        Text(
-                            text = highlightMatch(s.title, trimmedQuery),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = fg,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val meta = when {
-                            highlightNext -> "next"
-                            s.avgDurationMinutes != null && s.count >= 2 ->
-                                "~${Formatters.duration(Duration.ofMinutes(s.avgDurationMinutes))}"
-                            else -> null
-                        }
-                        if (meta != null) {
-                            Text(
-                                text = meta,
-                                style = MonoTimeStyle.copy(fontSize = 11.sp),
-                                color = metaColor,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun highlightMatch(title: String, query: String) = buildAnnotatedString {
-    if (query.isEmpty()) {
-        append(title)
-        return@buildAnnotatedString
-    }
-    val idx = title.indexOf(query, ignoreCase = true)
-    if (idx < 0) {
-        append(title)
-        return@buildAnnotatedString
-    }
-    append(title.substring(0, idx))
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-        append(title.substring(idx, idx + query.length))
-    }
-    append(title.substring(idx + query.length))
 }
 
 @Composable
@@ -880,7 +763,6 @@ private fun TagPicker(
         }
     }
 
-    // Zero-box inline new tag creator with instant color swatch selector
     AnimatedVisibility(
         visible = adding,
         enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(130)),
@@ -903,30 +785,33 @@ private fun TagPicker(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ColorDot(TagPalette[pickedColorIdx % TagPalette.size], size = 10)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (newName.isEmpty()) {
-                            Text(
-                                "New tag name",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            )
-                        }
-                        BasicTextField(
-                            value = newName,
-                            onValueChange = { newName = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Words,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                        )
-                    }
+                    BasicTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        modifier = Modifier.weight(1f).focusRequester(focus),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (newName.isEmpty()) {
+                                    Text(
+                                        "New tag name",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                    )
                     IconButton(
                         onClick = { submit() },
                         enabled = newName.isNotBlank(),

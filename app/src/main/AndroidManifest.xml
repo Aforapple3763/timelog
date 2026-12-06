@@ -51,6 +51,9 @@
         <receiver
             android:name=".system.WidgetActionReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".system.RunningSessionActionReceiver"
+            android:exported="false" />
 
         <!-- Android Quick Settings Tile (protected by signature-level BIND_QUICK_SETTINGS_TILE) -->
         <service
